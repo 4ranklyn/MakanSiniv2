@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { X, Heart } from 'lucide-react';
 import SwipeCard from './SwipeCard';
 import { API_BASE_URL as API_URL } from '../config/api';
+import { authFetch } from '../utils/auth';
 
 function isEditableElement(el) {
   if (!el || typeof el.tagName !== 'string') return false;
@@ -23,7 +24,7 @@ function isEditableElement(el) {
  * Supports solo mode and multiplayer Vibe Room mode.
  */
 
-export default function SwipeArena({ locations, token, roomId, onComplete, onRoomMatch }) {
+export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch }) {
   const { t, i18n } = useTranslation();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [accepted, setAccepted] = useState([]);
@@ -66,12 +67,11 @@ export default function SwipeArena({ locations, token, roomId, onComplete, onRoo
       const dbAction = direction === 'right' ? 'like' : 'dislike';
 
       // Record swipe history in Taste Vault (solo + room)
-      if (token && currentLoc) {
-        fetch(`${API_URL}/api/history/swipe`, {
+      if (currentLoc) {
+        authFetch(`${API_URL}/api/history/swipe`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
             'Accept-Language': i18n.language,
           },
           body: JSON.stringify({
@@ -85,13 +85,12 @@ export default function SwipeArena({ locations, token, roomId, onComplete, onRoo
       }
 
       // If in a Vibe Room, also send to room swipe endpoint
-      if (roomId && token && currentLoc) {
+      if (roomId && currentLoc) {
         try {
-          const res = await fetch(`${API_URL}/api/rooms/swipe`, {
+          const res = await authFetch(`${API_URL}/api/rooms/swipe`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
               'Accept-Language': i18n.language,
             },
             body: JSON.stringify({
@@ -133,7 +132,7 @@ export default function SwipeArena({ locations, token, roomId, onComplete, onRoo
         }, 300);
       }
     },
-    [currentIndex, accepted, locations, totalCards, isFinished, matchData, onComplete, token, roomId, onRoomMatch, i18n.language]
+    [currentIndex, accepted, locations, totalCards, isFinished, matchData, onComplete, roomId, onRoomMatch, i18n.language]
   );
 
   // Keyboard navigation: ArrowLeft (reject) / ArrowRight (savor)

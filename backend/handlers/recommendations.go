@@ -5,6 +5,7 @@ import (
 	"log"
 	"backend/config"
 	"backend/database"
+	"backend/middleware"
 	"backend/models"
 	"backend/services"
 	"net/http"
@@ -46,10 +47,19 @@ func HandleRecommendations(w http.ResponseWriter, r *http.Request) {
 	lang := parseLanguage(r)
 	log.Printf("Received recommendation request for craving: %q at (%f, %f) [lang: %s]\n", req.Craving, req.Latitude, req.Longitude, lang)
 
+	// Retrieve verified user ID from request context
+	userID, ok := r.Context().Value(middleware.UserIDContextKey).(string)
+	if !ok || userID == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized"})
+		return
+	}
+
 	// --- AI Personalization Loop: Build taste profile from swipe history ---
-	tasteProfile := services.BuildTasteProfile(database.DB, "mock_user_123")
+	tasteProfile := services.BuildTasteProfile(database.DB, userID)
 	if tasteProfile != "" {
-		log.Println("AI Personalization active for user mock_user_123")
+		log.Printf("AI Personalization active for user %s\n", userID)
 	}
 
 	results, err := services.RunRecommendationPipeline(ctx, req.Craving, req.Latitude, req.Longitude, tasteProfile, req.MaxDistance, req.PriceLevels, config.AppConfig.PlacesAPIKey, lang)

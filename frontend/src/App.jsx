@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL as API_URL } from './config/api';
+import { authFetch } from './utils/auth';
 import SurveyView from './components/SurveyView';
 import SwipeArena from './components/SwipeArena';
 import ResultView from './components/ResultView';
@@ -39,16 +40,6 @@ export default function App() {
   const { t, i18n } = useTranslation();
 
   /* ── Global State ── */
-  const [token] = useState(() => localStorage.getItem('makansini_token') || 'mock_token');
-  const [, setUser] = useState(() => {
-    const saved = localStorage.getItem('makansini_user');
-    return saved ? JSON.parse(saved) : {
-      id: 'mock_user_123',
-      name: 'Guest User',
-      pictureUrl: 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y',
-      email: 'guest@makansini.com'
-    };
-  });
   const [appState, setAppState] = useState('SURVEY');
   const [currentTab, setCurrentTab] = useState('discover'); // 'discover' | 'community'
   const [, setUserFilters] = useState({
@@ -140,9 +131,8 @@ export default function App() {
           'Content-Type': 'application/json',
           'Accept-Language': i18n.language,
         };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
 
-        const response = await fetch(`${API_URL}/api/recommendations`, {
+        const response = await authFetch(`${API_URL}/api/recommendations`, {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -173,7 +163,7 @@ export default function App() {
     };
 
     getUserLocation().then(({ lat, lng }) => proceed(lat, lng));
-  }, [token, i18n.language]);
+  }, [i18n.language]);
 
   /* ── Create Vibe Room ── */
   const handleCreateRoom = useCallback(async ({ craving, max_distance, price_levels }) => {
@@ -182,11 +172,10 @@ export default function App() {
       const { lat, lng } = await getUserLocation();
       setUserLocation({ lat, lng });
 
-      const response = await fetch(`${API_URL}/api/rooms/create`, {
+      const response = await authFetch(`${API_URL}/api/rooms/create`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
           'Accept-Language': i18n.language,
         },
         body: JSON.stringify({
@@ -213,17 +202,16 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [token, i18n.language]);
+  }, [i18n.language]);
 
   /* ── Join Vibe Room ── */
   const handleJoinRoom = useCallback(async (roomCode) => {
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/rooms/join`, {
+      const response = await authFetch(`${API_URL}/api/rooms/join`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
           'Accept-Language': i18n.language,
         },
         body: JSON.stringify({ room_id: roomCode }),
@@ -247,7 +235,7 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [token, i18n.language]);
+  }, [i18n.language]);
 
   /* ── Room Match Handler ── */
   const handleRoomMatch = useCallback((restaurant) => {
@@ -457,7 +445,6 @@ export default function App() {
             >
               <SwipeArena
                 locations={locations}
-                token={token}
                 roomId={currentRoomId}
                 onComplete={handleArenaComplete}
                 onRoomMatch={handleRoomMatch}

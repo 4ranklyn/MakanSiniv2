@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"backend/database"
+	"backend/middleware"
 	"backend/models"
 	"backend/services"
 	"net/http"
@@ -46,9 +47,17 @@ func HandleCommunityPosts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		userID, ok := r.Context().Value(middleware.UserIDContextKey).(string)
+		if !ok || userID == "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized"})
+			return
+		}
+
 		post := models.CommunityPost{
 			ID:             uuid.NewString(),
-			UserID:         "mock_user_123",
+			UserID:         userID,
 			UserName:       req.UserName,
 			RestaurantID:   req.RestaurantID,
 			RestaurantName: req.RestaurantName,
@@ -61,8 +70,8 @@ func HandleCommunityPosts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		w.WriteHeader(http.StatusCreated)
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(post)
 		return
 	}
@@ -117,9 +126,17 @@ func HandleCommunityPostComments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		userID, ok := r.Context().Value(middleware.UserIDContextKey).(string)
+		if !ok || userID == "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized"})
+			return
+		}
+
 		comment := models.PostComment{
 			PostID:      postID,
-			UserID:      "mock_user_123",
+			UserID:      userID,
 			UserName:    req.UserName,
 			CommentText: req.CommentText,
 			CreatedAt:   time.Now(),
@@ -130,8 +147,8 @@ func HandleCommunityPostComments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		w.WriteHeader(http.StatusCreated)
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(comment)
 		return
 	}

@@ -78,8 +78,21 @@ const sampleLocations = [
 let viteServer;
 let i18n;
 let SwipeArena;
+let originalGlobalFetch;
 
 test.before(async () => {
+  originalGlobalFetch = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    if (String(url).includes('/api/auth/session')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ token: 'header.payload.signature', user_id: 'test-user' }),
+      });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+  };
+
   viteServer = await createServer({
     server: { middlewareMode: true },
     appType: 'custom',
@@ -93,6 +106,7 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  globalThis.fetch = originalGlobalFetch;
   if (viteServer) {
     await viteServer.close();
   }
@@ -108,7 +122,6 @@ async function mountArena(props = {}) {
     root.render(
       React.createElement(SwipeArena, {
         locations: sampleLocations,
-        token: null,
         roomId: null,
         onComplete: () => {},
         ...props,
@@ -264,22 +277,29 @@ test('guards against duplicate swipes / rapid double-clicks on the same card ind
   const originalFetch = globalThis.fetch;
 
   globalThis.fetch = (url, options) => {
-    fetchCalls.push({ url, body: JSON.parse(options.body) });
+    if (String(url).includes('/api/auth/session')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ token: 'header.payload.signature', user_id: 'test-user' }),
+      });
+    }
+    fetchCalls.push({ url, body: options?.body ? JSON.parse(options.body) : null });
     if (String(url).includes('/api/rooms/swipe')) {
       return new Promise((resolve) => {
         resolveRoomSwipe = () =>
           resolve({
             ok: true,
+            status: 200,
             json: async () => ({ match: false }),
           });
       });
     }
-    return Promise.resolve({ ok: true, json: async () => ({}) });
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
   };
 
   try {
     const { container, unmount } = await mountArena({
-      token: 'test-token',
       roomId: 'ROOM42',
     });
 
