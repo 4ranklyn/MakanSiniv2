@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL as API_URL } from './config/api';
@@ -37,6 +37,12 @@ const pageVariants = {
 
 export default function App() {
   const { t, i18n } = useTranslation();
+
+  useEffect(() => {
+    if (i18n.language) {
+      document.documentElement.lang = i18n.language;
+    }
+  }, [i18n.language]);
 
   /* ── Global State ── */
   const [token] = useState(() => localStorage.getItem('makansini_token') || 'mock_token');

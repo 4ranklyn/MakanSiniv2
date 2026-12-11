@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node tests/haversine.test.js"
+    "test": "node tests/haversine.test.js && node tests/i18n-lang.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.3.4",
