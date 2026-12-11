@@ -32,15 +32,29 @@ func main() {
 		log.Fatalf("Fatal: Failed to initialize Google GenAI Client: %v", err)
 	}
 
-	// 4. Setup Routes
-	http.HandleFunc("/api/recommendations", middleware.EnableCORS(handlers.HandleRecommendations))
-	http.HandleFunc("/api/history/swipe", middleware.AuthMiddleware(handlers.HandleSwipeHistory))
-	http.HandleFunc("/api/rooms/create", middleware.EnableCORS(middleware.AuthMiddleware(handlers.HandleRoomCreate)))
-	http.HandleFunc("/api/rooms/join", middleware.EnableCORS(middleware.AuthMiddleware(handlers.HandleRoomJoin)))
-	http.HandleFunc("/api/rooms/swipe", middleware.EnableCORS(middleware.AuthMiddleware(handlers.HandleRoomSwipe)))
-	http.HandleFunc("/api/community/posts", middleware.EnableCORS(handlers.HandleCommunityPosts))
-	http.HandleFunc("/api/community/posts/{id}/comments", middleware.EnableCORS(handlers.HandleCommunityPostComments))
-	http.HandleFunc("/api/community/trends", middleware.EnableCORS(handlers.HandleCommunityTrends))
+	// 4. Setup Rate Limiters
+	// Paid/expensive AI & Places endpoints: 10 requests/min (burst 10)
+	expensiveLimiter := middleware.NewRateLimiter(10.0/60.0, 10)
+	// Write endpoints (swipes, room joins, community posts/comments): 30 requests/min (burst 30)
+	writeLimiter := middleware.NewRateLimiter(30.0/60.0, 30)
+	// Session issuance endpoint: 15 requests/min per IP (burst 15)
+	authSessionLimiter := middleware.NewRateLimiter(15.0/60.0, 15)
+
+	limitExpensive := middleware.RateLimitMiddleware(expensiveLimiter)
+	limitWrite := middleware.RateLimitMiddleware(writeLimiter)
+	limitWriteMethods := middleware.WriteRateLimitMiddleware(writeLimiter)
+	limitAuthSession := middleware.RateLimitMiddleware(authSessionLimiter)
+
+	// 5. Setup Routes
+	http.HandleFunc("/api/auth/session", middleware.EnableCORS(limitAuthSession(handlers.HandleAuthSession)))
+	http.HandleFunc("/api/recommendations", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRecommendations))))
+	http.HandleFunc("/api/history/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleSwipeHistory))))
+	http.HandleFunc("/api/rooms/create", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRoomCreate))))
+	http.HandleFunc("/api/rooms/join", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomJoin))))
+	http.HandleFunc("/api/rooms/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomSwipe))))
+	http.HandleFunc("/api/community/posts", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPosts))))
+	http.HandleFunc("/api/community/posts/{id}/comments", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPostComments))))
+	http.HandleFunc("/api/community/trends", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleCommunityTrends))))
 
 	// 5. Start Server
 	// WAJIB menggunakan "0.0.0.0" agar router Cloud Run bisa menembus masuk ke dalam kontainer Go

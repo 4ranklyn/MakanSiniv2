@@ -57,3 +57,34 @@ func TestGetProjectIDFromCredentials_Invalid(t *testing.T) {
 		t.Error("Expected error when parsing invalid JSON file, got nil")
 	}
 }
+
+func TestParseAllowedOrigins_DefaultsIncludeCapacitorAndVite(t *testing.T) {
+	origins := ParseAllowedOrigins("")
+	required := []string{
+		"http://localhost:5173",
+		"https://localhost",
+		"capacitor://localhost",
+	}
+	for _, want := range required {
+		found := false
+		for _, got := range origins {
+			if got == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("Expected default origins to include %q, got %v", want, origins)
+		}
+	}
+}
+
+func TestParseAllowedOrigins_CustomAndRejectsWildcard(t *testing.T) {
+	origins := ParseAllowedOrigins(" https://makansini.app/ , *, capacitor://localhost , https://makansini.app ")
+	if len(origins) != 2 {
+		t.Fatalf("Expected 2 origins, got %d: %v", len(origins), origins)
+	}
+	if origins[0] != "https://makansini.app" || origins[1] != "capacitor://localhost" {
+		t.Errorf("Unexpected parsed origins: %v", origins)
+	}
+}

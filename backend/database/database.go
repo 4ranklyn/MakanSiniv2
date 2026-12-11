@@ -3,7 +3,6 @@ package database
 import (
 	"log"
 	"backend/models"
-	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -35,21 +34,6 @@ func InitDB(dbPath string) (*gorm.DB, error) {
 	}
 
 	log.Println("Database initialization complete.")
-
-	// Create mock user for sign-in bypass
-	var mockUser models.User
-	if err := DB.First(&mockUser, "id = ?", "mock_user_123").Error; err == gorm.ErrRecordNotFound {
-		mockUser = models.User{
-			ID:         "mock_user_123",
-			Email:      "guest@makansini.com",
-			Name:       "Guest",
-			PictureURL: "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y",
-			CreatedAt:  time.Now(),
-		}
-		if err := DB.Create(&mockUser).Error; err != nil {
-			log.Printf("Warning: Failed to create mock user: %v\n", err)
-		}
-	}
 
 	return DB, nil
 }
