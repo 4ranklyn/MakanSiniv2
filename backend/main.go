@@ -40,14 +40,18 @@ func main() {
 	writeLimiter := middleware.NewRateLimiter(30.0/60.0, 30)
 	// Session issuance endpoint: 15 requests/min per IP (burst 15)
 	authSessionLimiter := middleware.NewRateLimiter(15.0/60.0, 15)
+	// Photo proxy endpoint: 60 requests/min per IP (burst 60) for <img> loads
+	photoLimiter := middleware.NewRateLimiter(60.0/60.0, 60)
 
 	limitExpensive := middleware.RateLimitMiddleware(expensiveLimiter)
 	limitWrite := middleware.RateLimitMiddleware(writeLimiter)
 	limitWriteMethods := middleware.WriteRateLimitMiddleware(writeLimiter)
 	limitAuthSession := middleware.RateLimitMiddleware(authSessionLimiter)
+	limitPhoto := middleware.RateLimitMiddleware(photoLimiter)
 
 	// 5. Setup Routes
 	http.HandleFunc("/api/auth/session", middleware.EnableCORS(limitAuthSession(handlers.HandleAuthSession)))
+	http.HandleFunc("/api/places/photo", middleware.EnableCORS(limitPhoto(handlers.HandlePlacePhoto)))
 	http.HandleFunc("/api/recommendations", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRecommendations))))
 	http.HandleFunc("/api/history/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleSwipeHistory))))
 	http.HandleFunc("/api/rooms/create", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRoomCreate))))

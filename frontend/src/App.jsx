@@ -80,6 +80,12 @@ export default function App() {
     return 'Heavy Meal';
   };
 
+  /* ── Helper: resolve relative backend /api/... image paths against API_URL ── */
+  const resolveImageUrl = (url) => {
+    if (!url || typeof url !== 'string') return '';
+    return url.startsWith('/api/') ? `${API_URL.replace(/\/+$/, '')}${url}` : url;
+  };
+
   /* ── Helper: map backend data to frontend representation ── */
   const mapBackendLocations = (data) => {
     return (data || []).map((loc) => {
@@ -98,7 +104,7 @@ export default function App() {
         mapsUrl: loc.mapsUrl,
         category: cat,
         budget: budg,
-        imageUrl: loc.imageUrl || '',
+        imageUrl: resolveImageUrl(loc.imageUrl),
       };
     });
   };

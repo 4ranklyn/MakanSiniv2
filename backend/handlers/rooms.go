@@ -15,6 +15,13 @@ import (
 	"time"
 )
 
+// sanitizeRoomRestaurants ensures no stored or returned restaurant imageUrl leaks an API key.
+func sanitizeRoomRestaurants(restaurants []models.RecommendationResponse) {
+	for i := range restaurants {
+		restaurants[i].ImageURL = services.SanitizeImageURL(restaurants[i].ImageURL)
+	}
+}
+
 // generateRoomCode creates a unique 6-character alphanumeric room code.
 func generateRoomCode() string {
 	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // Avoid ambiguous chars (I, O, 0, 1)
@@ -91,6 +98,9 @@ func HandleRoomCreate(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to generate recommendations for room"})
 		return
 	}
+
+	// Ensure no API keys are persisted or returned in imageUrl
+	sanitizeRoomRestaurants(results)
 
 	// Serialize results as JSON for storage
 	restaurantsJSON, err := json.Marshal(results)
@@ -201,6 +211,7 @@ func HandleRoomJoin(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to load room data"})
 		return
 	}
+	sanitizeRoomRestaurants(restaurants)
 
 	log.Printf("User %s joined Vibe Room %s (%d restaurants)\n", userID, roomCode, len(restaurants))
 
@@ -305,7 +316,9 @@ func HandleRoomSwipe(w http.ResponseWriter, r *http.Request) {
 			if err := json.Unmarshal([]byte(room.Restaurants), &restaurants); err == nil {
 				for _, rest := range restaurants {
 					if rest.ID == req.RestaurantID {
-						matchedRestaurant = &rest
+						rest.ImageURL = services.SanitizeImageURL(rest.ImageURL)
+						matched := rest
+						matchedRestaurant = &matched
 						break
 					}
 				}
