@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node tests/haversine.test.js"
+    "test": "node tests/haversine.test.js && node --test tests/swipeArena.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.3.4",
@@ -31,6 +31,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
+    "jsdom": "^31.2.0",
     "tailwindcss": "^4.2.4",
     "vite": "^8.0.10"
   }

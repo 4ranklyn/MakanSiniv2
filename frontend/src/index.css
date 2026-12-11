@@ -296,6 +296,70 @@ body {
   border-radius: var(--radius-sm);
 }
 
+/* ── Swipe Action Buttons ── */
+.swipe-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px 12px 12px;
+}
+
+.swipe-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 120px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-heading);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth), background-color 0.2s var(--ease-smooth), border-color 0.2s var(--ease-smooth);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.swipe-action-btn:active {
+  transform: scale(0.96);
+}
+
+.swipe-action-btn--reject {
+  background: #FFFFFF;
+  color: #B91C1C;
+  border: 2px solid #DC2626;
+  box-shadow: var(--shadow-card);
+}
+
+.swipe-action-btn--reject:hover {
+  background: #FEF2F2;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.swipe-action-btn--savor {
+  background: #15803D;
+  color: #FFFFFF;
+  border: 2px solid #15803D;
+  box-shadow: var(--shadow-card);
+}
+
+.swipe-action-btn--savor:hover {
+  background: #166534;
+  border-color: #166534;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.swipe-action-btn:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px var(--color-accent-glow);
+}
+
 /* ── Rating Stars ── */
 .rating-badge {
   display: inline-flex;
