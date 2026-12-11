@@ -1,9 +1,22 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import { X, Heart } from 'lucide-react';
 import SwipeCard from './SwipeCard';
 import { API_BASE_URL as API_URL } from '../config/api';
 import { authFetch } from '../utils/auth';
+
+function isEditableElement(el) {
+  if (!el || typeof el.tagName !== 'string') return false;
+  const tag = el.tagName.toLowerCase();
+  return (
+    tag === 'input' ||
+    tag === 'textarea' ||
+    tag === 'select' ||
+    Boolean(el.isContentEditable) ||
+    (typeof el.getAttribute === 'function' && el.getAttribute('contenteditable') === 'true')
+  );
+}
 
 /**
  * Phase 2 — SwipeArena ("The Decider")
@@ -16,10 +29,19 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [accepted, setAccepted] = useState([]);
   const [lastAction, setLastAction] = useState(null); // 'savor' | 'reject' | null
+  const [lastSwipedName, setLastSwipedName] = useState('');
+  const [exitDirection, setExitDirection] = useState(null); // 'left' | 'right' | null
   const [matchData, setMatchData] = useState(null); // matched restaurant from room
+  const swipingIndexRef = useRef(-1);
 
   const totalCards = locations.length;
   const isFinished = currentIndex >= totalCards;
+  const currentLocation = !isFinished ? locations[currentIndex] : null;
+
+  // Reset duplicate-swipe guard when deck changes
+  useEffect(() => {
+    swipingIndexRef.current = -1;
+  }, [locations]);
 
   // Safety: if 0 locations, immediately go to verdict
   useEffect(() => {
@@ -30,9 +52,17 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
 
   const handleSwipe = useCallback(
     async (direction) => {
+      if (isFinished || matchData) return;
+      if (swipingIndexRef.current === currentIndex) return;
+
       const currentLoc = locations[currentIndex];
+      if (!currentLoc) return;
+
+      swipingIndexRef.current = currentIndex;
       const action = direction === 'right' ? 'savor' : 'reject';
+      setExitDirection(direction);
       setLastAction(action);
+      setLastSwipedName(currentLoc.name || '');
 
       const dbAction = direction === 'right' ? 'like' : 'dislike';
 
@@ -102,8 +132,65 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
         }, 300);
       }
     },
-    [currentIndex, accepted, locations, totalCards, onComplete, roomId, onRoomMatch, i18n.language]
+    [currentIndex, accepted, locations, totalCards, isFinished, matchData, onComplete, roomId, onRoomMatch, i18n.language]
   );
+
+  // Keyboard navigation: ArrowLeft (reject) / ArrowRight (savor)
+  useEffect(() => {
+    if (isFinished || matchData) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) {
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        handleSwipe('left');
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        handleSwipe('right');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFinished, matchData, handleSwipe]);
+
+  const formatDistanceForAnnouncement = (loc) => {
+    if (!loc) return '';
+    if (typeof loc.distanceKm === 'number' && !Number.isNaN(loc.distanceKm)) {
+      return `${loc.distanceKm.toFixed(1)} km`;
+    }
+    if (loc.distance === 'WALK') return t('distance_walk');
+    if (loc.distance === 'RIDE') return t('distance_ride');
+    if (loc.distance === 'GLOBAL') return t('distance_global');
+    return String(loc.distance || '');
+  };
+
+  const liveAnnouncementParts = [];
+  if (lastAction && lastSwipedName) {
+    liveAnnouncementParts.push(
+      lastAction === 'savor'
+        ? t('live_swipe_savored', { name: lastSwipedName })
+        : t('live_swipe_rejected', { name: lastSwipedName })
+    );
+  }
+  if (currentLocation) {
+    liveAnnouncementParts.push(
+      t('live_card_status', {
+        current: currentIndex + 1,
+        total: totalCards,
+        name: currentLocation.name,
+        rating: currentLocation.rating,
+        distance: formatDistanceForAnnouncement(currentLocation),
+      })
+    );
+  } else if (isFinished && totalCards > 0) {
+    liveAnnouncementParts.push(t('live_deck_finished'));
+  }
+  const liveAnnouncement = liveAnnouncementParts.join(' ');
 
   // Show remaining cards (current + up to 2 behind for deck effect)
   const visibleCards = [];
@@ -265,8 +352,19 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
         display: 'flex',
         flexDirection: 'column',
         paddingTop: '8px',
+        paddingBottom: '92px',
       }}
     >
+      {/* ── Screen Reader Live Region ── */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {liveAnnouncement}
+      </div>
+
       {/* ── Room Banner ── */}
       {roomId && (
         <motion.div
@@ -389,15 +487,15 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
       {/* ── Card Stack ── */}
       <div
         style={{
-          flex: 1,
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          minHeight: '400px',
+          height: 'clamp(340px, 48dvh, 420px)',
+          marginBottom: '8px',
         }}
       >
-        <AnimatePresence>
+        <AnimatePresence custom={exitDirection}>
           {!isFinished &&
             visibleCards.map(({ location, stackIndex }) => (
               <SwipeCard
@@ -406,6 +504,7 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
                 stackIndex={stackIndex}
                 isTop={stackIndex === 0}
                 onSwipe={handleSwipe}
+                exitDirection={exitDirection}
               />
             ))}
         </AnimatePresence>
@@ -435,47 +534,55 @@ export default function SwipeArena({ locations, roomId, onComplete, onRoomMatch 
         )}
       </div>
 
-      {/* ── Swipe Hints ── */}
-      {!isFinished && (
+      {/* ── Accessible Swipe Actions ── */}
+      {!isFinished && !matchData && currentLocation && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.8 }}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            padding: '16px 20px 20px',
+            flexDirection: 'column',
+            alignItems: 'center',
+            paddingBottom: '12px',
           }}
         >
-          <span
+          <div
+            role="group"
+            aria-label={t('swipe_actions_label')}
+            className="swipe-actions"
+          >
+            <button
+              type="button"
+              className="swipe-action-btn swipe-action-btn--reject"
+              aria-label={t('reject_aria', { name: currentLocation.name })}
+              onClick={() => handleSwipe('left')}
+            >
+              <X size={20} strokeWidth={2.5} aria-hidden="true" />
+              <span>{t('reject_action')}</span>
+            </button>
+
+            <button
+              type="button"
+              className="swipe-action-btn swipe-action-btn--savor"
+              aria-label={t('savor_aria', { name: currentLocation.name })}
+              onClick={() => handleSwipe('right')}
+            >
+              <Heart size={20} strokeWidth={2.5} aria-hidden="true" />
+              <span>{t('savor_action')}</span>
+            </button>
+          </div>
+
+          <p
             style={{
-              fontSize: '0.8125rem',
+              fontSize: '0.75rem',
               fontWeight: 600,
-              color: 'var(--color-reject)',
-              opacity: 0.7,
+              color: 'var(--color-ink-muted)',
+              textAlign: 'center',
             }}
           >
-            {t('reject_hint')}
-          </span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              fontWeight: 600,
-              color: 'var(--color-ink-subtle)',
-            }}
-          >
-            {t('drag_hint')}
-          </span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              fontWeight: 600,
-              color: 'var(--color-savor)',
-              opacity: 0.7,
-            }}
-          >
-            {t('savor_hint')}
-          </span>
+            {t('keyboard_hint')}
+          </p>
         </motion.div>
       )}
     </div>

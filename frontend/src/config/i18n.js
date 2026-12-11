@@ -47,6 +47,19 @@ const resources = {
       reject_hint: "← Tolak",
       savor_hint: "Suka →",
       drag_hint: "Geser untuk memilih",
+      reject_action: "Tolak",
+      savor_action: "Suka",
+      reject_aria: "Tolak {{name}}",
+      savor_aria: "Suka {{name}}",
+      swipe_actions_label: "Aksi pilihan restoran",
+      keyboard_hint: "Geser atau gunakan tombol panah",
+      distance_walk: "Jarak jalan kaki",
+      distance_ride: "Perjalanan singkat",
+      distance_global: "Layak dikunjungi",
+      live_card_status: "Kartu {{current}} dari {{total}}: {{name}}, rating {{rating}}, {{distance}}.",
+      live_swipe_savored: "Menyukai {{name}}.",
+      live_swipe_rejected: "Menolak {{name}}.",
+      live_deck_finished: "Semua pilihan selesai. Memproses keputusan.",
       
       phase_execute: "Phase 03 — Execute",
       protocol_failed: "Protokol Gagal",
@@ -142,6 +155,19 @@ const resources = {
       reject_hint: "← Reject",
       savor_hint: "Savor →",
       drag_hint: "Drag to decide",
+      reject_action: "Reject",
+      savor_action: "Savor",
+      reject_aria: "Reject {{name}}",
+      savor_aria: "Savor {{name}}",
+      swipe_actions_label: "Restaurant swipe actions",
+      keyboard_hint: "Drag or use arrow keys",
+      distance_walk: "Walking distance",
+      distance_ride: "Short ride",
+      distance_global: "Worth the trip",
+      live_card_status: "Card {{current}} of {{total}}: {{name}}, rated {{rating}}, {{distance}}.",
+      live_swipe_savored: "Savored {{name}}.",
+      live_swipe_rejected: "Rejected {{name}}.",
+      live_deck_finished: "All options reviewed. Processing verdict.",
       
       phase_execute: "Phase 03 — Execute",
       protocol_failed: "Protocol Failed",
@@ -194,7 +220,10 @@ const resources = {
   }
 };
 
-const savedLang = localStorage.getItem('makansini_lang') || 'id';
+const savedLang =
+  typeof localStorage !== 'undefined'
+    ? localStorage.getItem('makansini_lang') || 'id'
+    : 'id';
 
 i18n
   .use(initReactI18next)
