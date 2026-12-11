@@ -19,9 +19,14 @@ func RunRecommendationPipeline(ctx context.Context, craving string, lat, lng flo
 	}
 	log.Printf("[Pipeline] Extracted tags: %q\n", tagsText)
 
+	maxDist := maxDistance
+	if maxDist <= 0 {
+		maxDist = 10.0
+	}
+
 	// Step B: Spatial Search via Places API
 	log.Println("[Pipeline] Step B: Querying Google Places API (New)...")
-	places, err := SearchPlacesNearby(ctx, apiKey, tagsText, lat, lng, MapPriceLevels(priceLevels))
+	places, err := SearchPlacesNearby(ctx, apiKey, tagsText, lat, lng, maxDist, MapPriceLevels(priceLevels))
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch nearby places: %w", err)
 	}
@@ -30,10 +35,6 @@ func RunRecommendationPipeline(ctx context.Context, craving string, lat, lng flo
 	// Step C: Haversine filtering
 	log.Println("[Pipeline] Step C: Haversine filtering...")
 	var candidates []models.PlaceCandidate
-	maxDist := maxDistance
-	if maxDist <= 0 {
-		maxDist = 10.0
-	}
 	for _, p := range places.Places {
 		dist := Haversine(lat, lng, p.Location.Latitude, p.Location.Longitude)
 		if dist > maxDist {

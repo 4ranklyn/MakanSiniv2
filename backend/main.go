@@ -9,6 +9,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 )
 
 func main() {
@@ -56,10 +57,18 @@ func main() {
 	http.HandleFunc("/api/community/posts/{id}/comments", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPostComments))))
 	http.HandleFunc("/api/community/trends", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleCommunityTrends))))
 
-	// 5. Start Server
+	// 6. Start Server
 	// WAJIB menggunakan "0.0.0.0" agar router Cloud Run bisa menembus masuk ke dalam kontainer Go
+	srv := &http.Server{
+		Addr:              "0.0.0.0:" + config.AppConfig.Port,
+		Handler:           nil,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	log.Printf("Server listening on port %s...\n", config.AppConfig.Port)
-	if err := http.ListenAndServe("0.0.0.0:"+config.AppConfig.Port, nil); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("Fatal: Server failed to start: %v", err)
 	}
 }

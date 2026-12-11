@@ -60,7 +60,7 @@ type CommunityPost struct {
 	RestaurantID   string    `json:"restaurantId"`
 	RestaurantName string    `json:"restaurantName"`
 	ReviewText     string    `gorm:"type:text;not null" json:"reviewText"`
-	CreatedAt      time.Time `json:"createdAt"`
+	CreatedAt      time.Time `gorm:"index" json:"createdAt"`
 }
 
 type PostComment struct {

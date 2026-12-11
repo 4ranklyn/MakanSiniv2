@@ -11,7 +11,32 @@ import (
 	"time"
 )
 
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+var (
+	httpClient      = &http.Client{Timeout: 10 * time.Second}
+	placesSearchURL = "https://places.googleapis.com/v1/places:searchText"
+)
+
+const (
+	defaultSearchRadiusKm = 10.0
+	minSearchRadiusMeters = 1000.0
+	maxSearchRadiusMeters = 50000.0
+)
+
+// ComputeSearchRadiusMeters converts a distance in kilometers to meters and clamps it to [1000, 50000].
+// If maxDistanceKm <= 0, it falls back to defaultSearchRadiusKm (10 km -> 10000 m).
+func ComputeSearchRadiusMeters(maxDistanceKm float64) float64 {
+	if maxDistanceKm <= 0 {
+		maxDistanceKm = defaultSearchRadiusKm
+	}
+	radius := maxDistanceKm * 1000.0
+	if radius < minSearchRadiusMeters {
+		return minSearchRadiusMeters
+	}
+	if radius > maxSearchRadiusMeters {
+		return maxSearchRadiusMeters
+	}
+	return radius
+}
 
 // MapPriceLevels translates integer price levels to Google Places API (New) enum string representations.
 func MapPriceLevels(levels []int) []string {
@@ -34,8 +59,8 @@ func MapPriceLevels(levels []int) []string {
 	return mapped
 }
 
-// SearchPlacesNearby queries Google Places API (New) Text Search with coordinates and keyword.
-func SearchPlacesNearby(ctx context.Context, apiKey string, query string, lat, lon float64, priceLevels []string) (models.PlacesResponse, error) {
+// SearchPlacesNearby queries Google Places API (New) Text Search with coordinates, keyword, and search radius.
+func SearchPlacesNearby(ctx context.Context, apiKey string, query string, lat, lon float64, maxDistanceKm float64, priceLevels []string) (models.PlacesResponse, error) {
 	var result models.PlacesResponse
 
 	reqPayload := models.PlacesSearchRequest{
@@ -46,7 +71,7 @@ func SearchPlacesNearby(ctx context.Context, apiKey string, query string, lat, l
 					Latitude:  lat,
 					Longitude: lon,
 				},
-				Radius: 5000.0, // Maximum radius 5000 meters
+				Radius: ComputeSearchRadiusMeters(maxDistanceKm),
 			},
 		},
 		MaxResultCount: 20,
@@ -62,7 +87,7 @@ func SearchPlacesNearby(ctx context.Context, apiKey string, query string, lat, l
 	fmt.Println("Payload JSON sent to Google Places API:")
 	fmt.Println(string(bodyBytes))
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", "https://places.googleapis.com/v1/places:searchText", bytes.NewBuffer(bodyBytes))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", placesSearchURL, bytes.NewBuffer(bodyBytes))
 	if err != nil {
 		return result, err
 	}
