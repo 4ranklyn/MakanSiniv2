@@ -53,6 +53,13 @@ func HandleSwipeHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := EnsureUserExists(userID); err != nil {
+		log.Printf("Failed to ensure user record exists: %v\n", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to save swipe history"})
+		return
+	}
+
 	history := models.SwipeHistory{
 		UserID:         userID,
 		RestaurantID:   req.RestaurantID,

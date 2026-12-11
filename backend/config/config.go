@@ -1,22 +1,70 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 // Config holds the application configuration.
 type Config struct {
-	Port          string
-	PlacesAPIKey  string
-	VertexProject string
-	VertexRegion  string
-	DBPath        string
-	GeminiAPIKey  string
+	Port           string
+	PlacesAPIKey   string
+	VertexProject  string
+	VertexRegion   string
+	DBPath         string
+	GeminiAPIKey   string
+	AuthSecret     string
+	AllowedOrigins []string
+}
+
+// DefaultAllowedOrigins returns the built-in CORS allowlist for local web dev
+// and Capacitor Android/iOS WebView origins.
+func DefaultAllowedOrigins() []string {
+	return []string{
+		"http://localhost:5173",
+		"http://127.0.0.1:5173",
+		"http://localhost:4173",
+		"http://127.0.0.1:4173",
+		"http://localhost:3000",
+		"https://localhost",
+		"capacitor://localhost",
+	}
+}
+
+// ParseAllowedOrigins parses a comma-separated list of allowed origins.
+// Wildcard "*" entries are ignored to prevent accidental open CORS.
+// When raw is empty or yields no valid origins, DefaultAllowedOrigins is returned.
+func ParseAllowedOrigins(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return DefaultAllowedOrigins()
+	}
+
+	parts := strings.Split(raw, ",")
+	origins := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+
+	for _, part := range parts {
+		origin := strings.TrimRight(strings.TrimSpace(part), "/")
+		if origin == "" || origin == "*" {
+			continue
+		}
+		if _, exists := seen[origin]; !exists {
+			seen[origin] = struct{}{}
+			origins = append(origins, origin)
+		}
+	}
+
+	if len(origins) == 0 {
+		return DefaultAllowedOrigins()
+	}
+	return origins
 }
 
 // ServiceAccount is used to parse the GCP project_id from the service account credentials file.
@@ -71,6 +119,21 @@ func LoadConfig() error {
 	if AppConfig.GeminiAPIKey == "" {
 		AppConfig.GeminiAPIKey = AppConfig.PlacesAPIKey
 	}
+
+	AppConfig.AuthSecret = strings.TrimSpace(os.Getenv("AUTH_TOKEN_SECRET"))
+	if AppConfig.AuthSecret == "" {
+		AppConfig.AuthSecret = strings.TrimSpace(os.Getenv("JWT_SECRET"))
+	}
+	if AppConfig.AuthSecret == "" {
+		randomBytes := make([]byte, 32)
+		if _, err := rand.Read(randomBytes); err != nil {
+			return fmt.Errorf("failed to generate ephemeral AUTH_TOKEN_SECRET: %w", err)
+		}
+		AppConfig.AuthSecret = hex.EncodeToString(randomBytes)
+		log.Println("Warning: AUTH_TOKEN_SECRET not set; generated ephemeral signing key for this process")
+	}
+
+	AppConfig.AllowedOrigins = ParseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS"))
 
 	return nil
 }
