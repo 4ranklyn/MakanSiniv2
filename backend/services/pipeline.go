@@ -8,11 +8,16 @@ import (
 	"sort"
 )
 
+var (
+	extractTagsFunc  = ExtractTagsWithGemini
+	rerankPlacesFunc = RerankPlacesWithGemini
+)
+
 // RunRecommendationPipeline executes the full 5-step recommendation pipeline and returns the top 10 results.
 func RunRecommendationPipeline(ctx context.Context, craving string, lat, lng float64, tasteProfile string, maxDistance float64, priceLevels []int, apiKey string, lang string) ([]models.RecommendationResponse, error) {
 	// Step A: Sustenance Vector via Gemini
 	log.Println("[Pipeline] Step A: Calling Gemini API for keyword extraction...")
-	tagsText, err := ExtractTagsWithGemini(ctx, craving, tasteProfile, lang)
+	tagsText, err := extractTagsFunc(ctx, craving, tasteProfile, lang)
 	if err != nil {
 		log.Printf("[Pipeline] Gemini tag extraction failed: %v. Falling back to raw craving query.", err)
 		tagsText = craving
@@ -42,7 +47,7 @@ func RunRecommendationPipeline(ctx context.Context, craving string, lat, lng flo
 		}
 		var photoURL string
 		if len(p.Photos) > 0 && p.Photos[0].Name != "" {
-			photoURL = fmt.Sprintf("https://places.googleapis.com/v1/%s/media?maxHeightPx=800&maxWidthPx=800&key=%s", p.Photos[0].Name, apiKey)
+			photoURL = BuildPhotoProxyURL(p.Photos[0].Name)
 		}
 		rec := models.RecommendationResponse{
 			ID:        p.ID,
@@ -61,7 +66,7 @@ func RunRecommendationPipeline(ctx context.Context, craving string, lat, lng flo
 
 	// Step D: Semantic Reranking
 	log.Println("[Pipeline] Step D: Semantic Reranking via Gemini...")
-	contextScores := RerankPlacesWithGemini(ctx, candidates, craving, tasteProfile, lang)
+	contextScores := rerankPlacesFunc(ctx, candidates, craving, tasteProfile, lang)
 
 	// Step E: Composite Scoring & Sorting
 	type scoredItem struct {
