@@ -19,3 +19,15 @@ const isNative =
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
   (isNative ? 'http://10.0.2.2:8080' : 'http://localhost:8080');
+
+/**
+ * Resolves a relative backend `/api/...` path against API_BASE_URL.
+ * Leaves absolute URLs unchanged and returns an empty string for falsy/non-string inputs.
+ */
+export const resolveApiUrl = (url) => {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('/api/')) {
+    return `${API_BASE_URL.replace(/\/+$/, '')}${url}`;
+  }
+  return url;
+};

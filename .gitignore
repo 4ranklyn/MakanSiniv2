@@ -24,7 +24,13 @@ Thumbs.db
 backend/dist/
 backend/bin/
 backend/*.exe
+backend/server.exe
 backend/*.test
+
+# SQLite Database Files
+*.db
+*.db-wal
+*.db-shm
 
 # Node/Vite Frontend
 frontend/node_modules/

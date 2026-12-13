@@ -9,6 +9,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 )
 
 func main() {
@@ -39,27 +40,43 @@ func main() {
 	writeLimiter := middleware.NewRateLimiter(30.0/60.0, 30)
 	// Session issuance endpoint: 15 requests/min per IP (burst 15)
 	authSessionLimiter := middleware.NewRateLimiter(15.0/60.0, 15)
+	// Photo proxy endpoint: 60 requests/min per IP (burst 60) for <img> loads
+	photoLimiter := middleware.NewRateLimiter(60.0/60.0, 60)
+	// Room status polling endpoint: 120 requests/min (burst 120) to support 2.5s polling across shared Wi-Fi
+	roomStatusLimiter := middleware.NewRateLimiter(120.0/60.0, 120)
 
 	limitExpensive := middleware.RateLimitMiddleware(expensiveLimiter)
 	limitWrite := middleware.RateLimitMiddleware(writeLimiter)
 	limitWriteMethods := middleware.WriteRateLimitMiddleware(writeLimiter)
 	limitAuthSession := middleware.RateLimitMiddleware(authSessionLimiter)
+	limitPhoto := middleware.RateLimitMiddleware(photoLimiter)
+	limitRoomStatus := middleware.RateLimitMiddleware(roomStatusLimiter)
 
 	// 5. Setup Routes
 	http.HandleFunc("/api/auth/session", middleware.EnableCORS(limitAuthSession(handlers.HandleAuthSession)))
+	http.HandleFunc("/api/places/photo", middleware.EnableCORS(limitPhoto(handlers.HandlePlacePhoto)))
 	http.HandleFunc("/api/recommendations", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRecommendations))))
 	http.HandleFunc("/api/history/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleSwipeHistory))))
 	http.HandleFunc("/api/rooms/create", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRoomCreate))))
 	http.HandleFunc("/api/rooms/join", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomJoin))))
 	http.HandleFunc("/api/rooms/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomSwipe))))
+	http.HandleFunc("/api/rooms/status", middleware.EnableCORS(middleware.AuthMiddleware(limitRoomStatus(handlers.HandleRoomStatus))))
 	http.HandleFunc("/api/community/posts", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPosts))))
 	http.HandleFunc("/api/community/posts/{id}/comments", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPostComments))))
 	http.HandleFunc("/api/community/trends", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleCommunityTrends))))
 
-	// 5. Start Server
+	// 6. Start Server
 	// WAJIB menggunakan "0.0.0.0" agar router Cloud Run bisa menembus masuk ke dalam kontainer Go
+	srv := &http.Server{
+		Addr:              "0.0.0.0:" + config.AppConfig.Port,
+		Handler:           nil,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	log.Printf("Server listening on port %s...\n", config.AppConfig.Port)
-	if err := http.ListenAndServe("0.0.0.0:"+config.AppConfig.Port, nil); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("Fatal: Server failed to start: %v", err)
 	}
 }

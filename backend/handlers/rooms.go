@@ -15,6 +15,33 @@ import (
 	"time"
 )
 
+// sanitizeRoomRestaurants ensures no stored or returned restaurant imageUrl leaks an API key.
+func sanitizeRoomRestaurants(restaurants []models.RecommendationResponse) {
+	for i := range restaurants {
+		restaurants[i].ImageURL = services.SanitizeImageURL(restaurants[i].ImageURL)
+	}
+}
+
+// findSanitizedRoomRestaurant looks up a restaurant by ID from a room's serialized JSON
+// and returns a copy with its ImageURL sanitized.
+func findSanitizedRoomRestaurant(rawRestaurants string, restaurantID string) *models.RecommendationResponse {
+	if restaurantID == "" || rawRestaurants == "" {
+		return nil
+	}
+	var restaurants []models.RecommendationResponse
+	if err := json.Unmarshal([]byte(rawRestaurants), &restaurants); err != nil {
+		return nil
+	}
+	for _, rest := range restaurants {
+		if rest.ID == restaurantID {
+			rest.ImageURL = services.SanitizeImageURL(rest.ImageURL)
+			matched := rest
+			return &matched
+		}
+	}
+	return nil
+}
+
 // generateRoomCode creates a unique 6-character alphanumeric room code.
 func generateRoomCode() string {
 	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // Avoid ambiguous chars (I, O, 0, 1)
@@ -91,6 +118,9 @@ func HandleRoomCreate(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to generate recommendations for room"})
 		return
 	}
+
+	// Ensure no API keys are persisted or returned in imageUrl
+	sanitizeRoomRestaurants(results)
 
 	// Serialize results as JSON for storage
 	restaurantsJSON, err := json.Marshal(results)
@@ -201,6 +231,7 @@ func HandleRoomJoin(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to load room data"})
 		return
 	}
+	sanitizeRoomRestaurants(restaurants)
 
 	log.Printf("User %s joined Vibe Room %s (%d restaurants)\n", userID, roomCode, len(restaurants))
 
@@ -281,41 +312,99 @@ func HandleRoomSwipe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Match detection: check if ALL members have liked this restaurant
+	// Match detection: preserve an already-persisted match, otherwise require at least
+	// two distinct members in the room to all like the same restaurant.
 	matchDetected := false
 	var matchedRestaurant *models.RecommendationResponse
 
-	if action == "like" {
-		// Count total members in the room
+	if room.MatchedRestaurantID != "" {
+		if existing := findSanitizedRoomRestaurant(room.Restaurants, room.MatchedRestaurantID); existing != nil {
+			matchDetected = true
+			matchedRestaurant = existing
+		}
+	} else if action == "like" {
+		// Count total distinct members in the room
 		var totalMembers int64
-		database.DB.Model(&models.RoomMember{}).Where("room_id = ?", roomCode).Count(&totalMembers)
+		database.DB.Model(&models.RoomMember{}).Where("room_id = ?", roomCode).Distinct("user_id").Count(&totalMembers)
 
-		// Count how many members liked this specific restaurant
+		// Count how many distinct members liked this specific restaurant
 		var likeCount int64
 		database.DB.Model(&models.RoomSwipe{}).Where("room_id = ? AND restaurant_id = ? AND action = ?",
-			roomCode, req.RestaurantID, "like").Count(&likeCount)
+			roomCode, req.RestaurantID, "like").Distinct("user_id").Count(&likeCount)
 
-		if totalMembers > 0 && likeCount >= totalMembers {
+		if totalMembers >= 2 && likeCount >= totalMembers {
 			matchDetected = true
 			log.Printf("🎉 MATCH in room %s! All %d members liked restaurant %s\n",
 				roomCode, totalMembers, req.RestaurantID)
 
-			// Find the matched restaurant from stored data
-			var restaurants []models.RecommendationResponse
-			if err := json.Unmarshal([]byte(room.Restaurants), &restaurants); err == nil {
-				for _, rest := range restaurants {
-					if rest.ID == req.RestaurantID {
-						matchedRestaurant = &rest
-						break
-					}
-				}
+			if err := database.DB.Model(&room).Update("matched_restaurant_id", req.RestaurantID).Error; err != nil {
+				log.Printf("Failed to persist matched restaurant for room %s: %v\n", roomCode, err)
+			} else {
+				room.MatchedRestaurantID = req.RestaurantID
 			}
+
+			matchedRestaurant = findSanitizedRoomRestaurant(room.Restaurants, req.RestaurantID)
 		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	response := map[string]interface{}{
 		"match": matchDetected,
+	}
+	if matchedRestaurant != nil {
+		response["restaurant"] = matchedRestaurant
+	}
+	json.NewEncoder(w).Encode(response)
+}
+
+// HandleRoomStatus returns the current member count and match state for an active Vibe Room.
+func HandleRoomStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error": "Method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	userID, ok := r.Context().Value(middleware.UserIDContextKey).(string)
+	if !ok || userID == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized"})
+		return
+	}
+
+	roomCode := strings.TrimSpace(strings.ToUpper(r.URL.Query().Get("room_id")))
+	if roomCode == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "room_id is required"})
+		return
+	}
+
+	var room models.VibeRoom
+	if err := database.DB.First(&room, "id = ? AND is_active = ?", roomCode, true).Error; err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Room not found or no longer active"})
+		return
+	}
+
+	var memberCount int64
+	database.DB.Model(&models.RoomMember{}).Where("room_id = ?", roomCode).Distinct("user_id").Count(&memberCount)
+
+	matchDetected := false
+	var matchedRestaurant *models.RecommendationResponse
+	if room.MatchedRestaurantID != "" {
+		if matched := findSanitizedRoomRestaurant(room.Restaurants, room.MatchedRestaurantID); matched != nil {
+			matchDetected = true
+			matchedRestaurant = matched
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	response := map[string]interface{}{
+		"room_id":      roomCode,
+		"member_count": memberCount,
+		"match":        matchDetected,
 	}
 	if matchedRestaurant != nil {
 		response["restaurant"] = matchedRestaurant
