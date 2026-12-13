@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   motion,
   useMotionValue,
@@ -24,8 +24,9 @@ const budgetLabels = {
   HIGH: '💰💰💰',
 };
 
-export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
+export default function SwipeCard({ location, stackIndex, isTop, onSwipe, exitDirection }) {
   const cardRef = useRef(null);
+  const [imgError, setImgError] = useState(false);
 
   // Motion values
   const x = useMotionValue(0);
@@ -50,11 +51,14 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
   return (
     <motion.div
       ref={cardRef}
+      custom={exitDirection}
+      aria-hidden={!isTop}
       style={{
         position: 'absolute',
         width: '100%',
-        maxWidth: '360px',
-        aspectRatio: '3 / 4.2',
+        maxWidth: '340px',
+        height: '100%',
+        maxHeight: '100%',
         x: isTop ? x : 0,
         rotate: isTop ? rotate : 0,
         scale: stackScale,
@@ -70,11 +74,14 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
         y: stackOffset,
         transition: { type: 'spring', stiffness: 500, damping: 36, mass: 0.7 },
       }}
-      exit={{
-        x: x.get() > 0 ? 500 : -500,
-        opacity: 0,
-        rotate: x.get() > 0 ? 12 : -12,
-        transition: { duration: 0.16, ease: 'easeOut' },
+      exit={(dir) => {
+        const isRight = dir ? dir === 'right' : x.get() > 0;
+        return {
+          x: isRight ? 500 : -500,
+          opacity: 0,
+          rotate: isRight ? 12 : -12,
+          transition: { duration: 0.16, ease: 'easeOut' },
+        };
       }}
       drag={isTop ? 'x' : false}
       dragConstraints={{ left: DRAG_CONSTRAINT, right: DRAG_CONSTRAINT }}
@@ -83,8 +90,9 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
       onDragEnd={isTop ? handleDragEnd : undefined}
       whileDrag={{ cursor: 'grabbing' }}
     >
-      <div
+      <article
         className="card-surface"
+        aria-label={isTop ? location.name : undefined}
         style={{
           width: '100%',
           height: '100%',
@@ -97,6 +105,7 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
       >
         {/* ── Image Fallback Icon (centered behind the image) ── */}
         <div
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
@@ -112,18 +121,27 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
         </div>
 
         {/* ── Food Image ── */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundImage: `url(${location.imageUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-        />
+        {location.imageUrl && !imgError && (
+          <img
+            src={location.imageUrl}
+            alt={location.name}
+            draggable={false}
+            onError={() => setImgError(true)}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
 
         {/* ── Gradient Overlay ── */}
         <div
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
@@ -135,6 +153,7 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
         {/* ── SAVOR Overlay ── */}
         {isTop && (
           <motion.div
+            aria-hidden="true"
             className="swipe-overlay swipe-overlay-savor"
             style={{ opacity: savorOpacity }}
           >
@@ -153,6 +172,7 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
         {/* ── NOPE Overlay ── */}
         {isTop && (
           <motion.div
+            aria-hidden="true"
             className="swipe-overlay swipe-overlay-reject"
             style={{ opacity: rejectOpacity }}
           >
@@ -182,9 +202,11 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
             zIndex: 5,
           }}
         >
-          <span className="budget-tag">{budgetLabels[location.budget]}</span>
+          <span className="budget-tag" aria-label={location.budget}>
+            {budgetLabels[location.budget]}
+          </span>
           <span className="rating-badge">
-            <Star size={14} fill="currentColor" strokeWidth={0} />
+            <Star size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
             {location.rating}
           </span>
         </div>
@@ -248,7 +270,7 @@ export default function SwipeCard({ location, stackIndex, isTop, onSwipe }) {
             </span>
           </div>
         </div>
-      </div>
+      </article>
     </motion.div>
   );
 }
