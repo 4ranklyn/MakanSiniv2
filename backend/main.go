@@ -42,12 +42,15 @@ func main() {
 	authSessionLimiter := middleware.NewRateLimiter(15.0/60.0, 15)
 	// Photo proxy endpoint: 60 requests/min per IP (burst 60) for <img> loads
 	photoLimiter := middleware.NewRateLimiter(60.0/60.0, 60)
+	// Room status polling endpoint: 120 requests/min (burst 120) to support 2.5s polling across shared Wi-Fi
+	roomStatusLimiter := middleware.NewRateLimiter(120.0/60.0, 120)
 
 	limitExpensive := middleware.RateLimitMiddleware(expensiveLimiter)
 	limitWrite := middleware.RateLimitMiddleware(writeLimiter)
 	limitWriteMethods := middleware.WriteRateLimitMiddleware(writeLimiter)
 	limitAuthSession := middleware.RateLimitMiddleware(authSessionLimiter)
 	limitPhoto := middleware.RateLimitMiddleware(photoLimiter)
+	limitRoomStatus := middleware.RateLimitMiddleware(roomStatusLimiter)
 
 	// 5. Setup Routes
 	http.HandleFunc("/api/auth/session", middleware.EnableCORS(limitAuthSession(handlers.HandleAuthSession)))
@@ -57,6 +60,7 @@ func main() {
 	http.HandleFunc("/api/rooms/create", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleRoomCreate))))
 	http.HandleFunc("/api/rooms/join", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomJoin))))
 	http.HandleFunc("/api/rooms/swipe", middleware.EnableCORS(middleware.AuthMiddleware(limitWrite(handlers.HandleRoomSwipe))))
+	http.HandleFunc("/api/rooms/status", middleware.EnableCORS(middleware.AuthMiddleware(limitRoomStatus(handlers.HandleRoomStatus))))
 	http.HandleFunc("/api/community/posts", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPosts))))
 	http.HandleFunc("/api/community/posts/{id}/comments", middleware.EnableCORS(middleware.AuthWriteMiddleware(limitWriteMethods(handlers.HandleCommunityPostComments))))
 	http.HandleFunc("/api/community/trends", middleware.EnableCORS(middleware.AuthMiddleware(limitExpensive(handlers.HandleCommunityTrends))))

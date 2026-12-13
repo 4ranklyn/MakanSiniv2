@@ -246,26 +246,26 @@ export default function App() {
   /* ── Room Match Handler ── */
   const handleRoomMatch = useCallback((restaurant) => {
     setRoomMatch(restaurant);
+    if (restaurant) {
+      setAcceptedLocations((prev) =>
+        prev.some((loc) => loc.id === restaurant.id) ? prev : [...prev, restaurant]
+      );
+    }
   }, []);
 
   /* ── Arena → Verdict ── */
   const handleArenaComplete = useCallback((accepted) => {
-    let finalized = [...accepted];
-    if (finalized.length < 3) {
-      const acceptedIds = new Set(finalized.map((loc) => loc.id));
-      const remaining = locations.filter((loc) => !acceptedIds.has(loc.id));
-      // Sort remaining by rating descending
-      remaining.sort((a, b) => b.rating - a.rating);
-      for (const loc of remaining) {
-        if (finalized.length >= 3) break;
-        finalized.push(loc);
-      }
+    if (!accepted || accepted.length === 0) {
+      setAcceptedLocations([]);
+      setAppState('VERDICT');
+      return;
     }
-    // Limit to exactly 3
-    finalized = finalized.slice(0, 3);
+    const finalized = [...accepted]
+      .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+      .slice(0, 3);
     setAcceptedLocations(finalized);
     setAppState('VERDICT');
-  }, [locations]);
+  }, []);
 
   /* ── Restart Protocol ── */
   const handleRestart = useCallback(() => {
@@ -366,7 +366,7 @@ export default function App() {
               exit="exit"
               style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
             >
-              <CommunityView likedRestaurants={locations} />
+              <CommunityView likedRestaurants={acceptedLocations} />
             </motion.div>
           ) : isLoading ? (
             <motion.div
@@ -454,6 +454,8 @@ export default function App() {
                 roomId={currentRoomId}
                 onComplete={handleArenaComplete}
                 onRoomMatch={handleRoomMatch}
+                onRestart={handleRestart}
+                onAcceptedChange={setAcceptedLocations}
               />
             </motion.div>
           ) : appState === 'VERDICT' ? (

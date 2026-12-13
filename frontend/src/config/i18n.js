@@ -40,6 +40,10 @@ const resources = {
       swipe_arena: "Swipe Arena",
       vibe_room_banner: "Vibe Room: {{roomId}}",
       vibe_room_desc: "Swipe bersama teman — match otomatis jika semua setuju!",
+      vibe_room_waiting: "{{count}}/2 bergabung · Menunggu teman untuk match",
+      vibe_room_ready: "{{count}} bergabung · Swipe bersama teman",
+      copy_code: "Salin Kode",
+      copied: "Tersalin!",
       savored: "✓ Savored!",
       rejected: "✗ Rejected",
       saved_count: "{{count}} disimpan",
@@ -94,7 +98,8 @@ const resources = {
       
       match_title: "IT'S A MATCH!",
       match_desc: "Kelompok Anda sepakat makan di",
-      open_google_maps: "Buka di Google Maps →"
+      open_google_maps: "Buka di Google Maps →",
+      start_new_search: "Mulai Pencarian Baru"
     }
   },
   en: {
@@ -135,6 +140,10 @@ const resources = {
       swipe_arena: "Swipe Arena",
       vibe_room_banner: "Vibe Room: {{roomId}}",
       vibe_room_desc: "Swipe with friends — auto-match if everyone agrees!",
+      vibe_room_waiting: "{{count}}/2 joined · Waiting for friend to match",
+      vibe_room_ready: "{{count}} joined · Swiping together",
+      copy_code: "Copy Code",
+      copied: "Copied!",
       savored: "✓ Savored!",
       rejected: "✗ Rejected",
       saved_count: "{{count}} saved",
@@ -189,7 +198,8 @@ const resources = {
       
       match_title: "IT'S A MATCH!",
       match_desc: "Your group agreed to dine at",
-      open_google_maps: "Open in Google Maps →"
+      open_google_maps: "Open in Google Maps →",
+      start_new_search: "Start New Search"
     }
   }
 };
