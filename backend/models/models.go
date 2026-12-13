@@ -26,14 +26,15 @@ type SwipeHistory struct {
 
 // VibeRoom represents a shared multiplayer room where friends coordinate food choices.
 type VibeRoom struct {
-	ID             string    `gorm:"primaryKey" json:"id"` // 6-char room code
-	CreatorID      string    `gorm:"not null" json:"creatorId"`
-	CravingContext string    `gorm:"not null" json:"cravingContext"`
-	Latitude       float64   `json:"latitude"`
-	Longitude      float64   `json:"longitude"`
-	IsActive       bool      `gorm:"default:true" json:"isActive"`
-	Restaurants    string    `gorm:"type:text" json:"-"` // JSON-serialized []RecommendationResponse
-	CreatedAt      time.Time `json:"createdAt"`
+	ID                  string    `gorm:"primaryKey" json:"id"` // 6-char room code
+	CreatorID           string    `gorm:"not null" json:"creatorId"`
+	CravingContext      string    `gorm:"not null" json:"cravingContext"`
+	Latitude            float64   `json:"latitude"`
+	Longitude           float64   `json:"longitude"`
+	IsActive            bool      `gorm:"default:true" json:"isActive"`
+	Restaurants         string    `gorm:"type:text" json:"-"` // JSON-serialized []RecommendationResponse
+	MatchedRestaurantID string    `json:"matchedRestaurantId"`
+	CreatedAt           time.Time `json:"createdAt"`
 }
 
 // RoomMember tracks users who have joined a vibe room.
