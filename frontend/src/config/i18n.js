@@ -230,10 +230,13 @@ const resources = {
   }
 };
 
-const savedLang =
-  typeof localStorage !== 'undefined'
-    ? localStorage.getItem('makansini_lang') || 'id'
-    : 'id';
+export const syncDocumentLang = (lang) => {
+  if (typeof document !== 'undefined' && document.documentElement && lang) {
+    document.documentElement.lang = lang;
+  }
+};
+
+const savedLang = (typeof localStorage !== 'undefined' && localStorage.getItem('makansini_lang')) || 'id';
 
 i18n
   .use(initReactI18next)
@@ -245,5 +248,8 @@ i18n
       escapeValue: false
     }
   });
+
+syncDocumentLang(i18n.language || savedLang);
+i18n.on('languageChanged', syncDocumentLang);
 
 export default i18n;
