@@ -12,6 +12,9 @@ const resources = {
       error_fetching: 'Gagal memuat rekomendasi. Silakan coba lagi.',
       error_creating_room: 'Gagal membuat Vibe Room. Silakan coba lagi.',
       error_joining_room: 'Gagal bergabung ke Room: {{message}}',
+      install_app: 'Pasang',
+      install_ios_hint: 'Ketuk Bagikan lalu "Tambahkan ke Layar Utama" untuk memasang MakanSini.',
+      offline_banner: 'Kamu sedang offline. Hubungkan internet untuk mencari restoran.',
 
       // Survey View
       survey_headline: 'The Hunger Protocol',
@@ -101,6 +104,9 @@ const resources = {
       error_fetching: 'Failed to fetch recommendations. Please try again.',
       error_creating_room: 'Failed to create Vibe Room. Please try again.',
       error_joining_room: 'Failed to join room: {{message}}',
+      install_app: 'Install',
+      install_ios_hint: 'Tap Share then "Add to Home Screen" to install MakanSini.',
+      offline_banner: 'You are offline. Reconnect to search nearby restaurants.',
 
       // Survey View
       survey_headline: 'The Hunger Protocol',

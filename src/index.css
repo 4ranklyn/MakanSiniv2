@@ -41,13 +41,14 @@ body {
 }
 
 .page-container {
-  min-height: 100vh;
+  min-height: 100dvh;
   max-width: 520px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   position: relative;
-  padding-bottom: 96px;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   background-color: var(--color-canvas);
 }
 

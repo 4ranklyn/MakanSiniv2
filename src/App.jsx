@@ -7,7 +7,8 @@ import SwipeArena from './components/SwipeArena';
 import ResultView from './components/ResultView';
 import { DEFAULT_LOCATION } from './utils/haversine';
 import CommunityView from './components/CommunityView';
-import { Compass, MessageSquare, AlertCircle, X } from 'lucide-react';
+import { usePWA } from './hooks/usePWA';
+import { Compass, MessageSquare, AlertCircle, X, Download, WifiOff } from 'lucide-react';
 
 /**
  * MakanSini — The Hunger Protocol
@@ -130,6 +131,8 @@ function getUserLocation() {
 
 export default function App() {
   const { t, i18n } = useTranslation();
+  const { isOnline, canInstall, isIosInstallHint, promptInstall, dismissInstall } = usePWA();
+  const [showIosHint, setShowIosHint] = useState(false);
 
   /* ── Global State ── */
   const [token] = useState(() => localStorage.getItem('makansini_token') || 'mock_token');
@@ -338,6 +341,32 @@ export default function App() {
           position: 'relative'
         }}
       >
+        {(canInstall || isIosInstallHint) && (
+          <div style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
+            <button
+              onClick={() => (canInstall ? promptInstall() : setShowIosHint((v) => !v))}
+              style={{
+                background: 'var(--color-accent)',
+                border: 'none',
+                borderRadius: '20px',
+                padding: '6px 11px',
+                color: '#fff',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                boxShadow: 'var(--shadow-card)',
+              }}
+              aria-label={t('install_app')}
+            >
+              <Download size={13} />
+              {t('install_app')}
+            </button>
+          </div>
+        )}
+
         <div style={{ textAlign: 'center', flex: 1 }}>
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -395,6 +424,81 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* ── Offline Status Banner ── */}
+      <AnimatePresence>
+        {!isOnline && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: 'auto' }}
+            exit={{ opacity: 0, y: -10, height: 0 }}
+            role="status"
+            style={{
+              margin: '0 20px 10px',
+              padding: '10px 14px',
+              borderRadius: '12px',
+              background: 'rgba(30, 27, 24, 0.92)',
+              color: '#FAF7F2',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              zIndex: 20,
+            }}
+          >
+            <WifiOff size={16} style={{ flexShrink: 0, color: '#FF4D00' }} />
+            <span>{t('offline_banner')}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── iOS Safari Add-to-Home-Screen Hint ── */}
+      <AnimatePresence>
+        {showIosHint && isIosInstallHint && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: 'auto' }}
+            exit={{ opacity: 0, y: -10, height: 0 }}
+            style={{
+              margin: '0 20px 10px',
+              padding: '10px 14px',
+              borderRadius: '12px',
+              background: 'var(--color-card-bg)',
+              border: '1px solid var(--color-card-border)',
+              boxShadow: 'var(--shadow-card)',
+              color: 'var(--color-ink)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              zIndex: 20,
+            }}
+          >
+            <span>{t('install_ios_hint')}</span>
+            <button
+              onClick={() => {
+                setShowIosHint(false);
+                dismissInstall();
+              }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--color-ink-muted)',
+                cursor: 'pointer',
+                padding: '2px',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+              aria-label="Dismiss install hint"
+            >
+              <X size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Accessible Error Notification Banner ── */}
       <AnimatePresence>
@@ -567,7 +671,7 @@ export default function App() {
       <div
         style={{
           position: 'fixed',
-          bottom: '20px',
+          bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
           left: '50%',
           transform: 'translateX(-50%)',
           width: 'calc(100% - 40px)',

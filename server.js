@@ -14,7 +14,7 @@ const HOST = '0.0.0.0';
 // Lazy initialized Gemini client
 let genAIClient = null;
 function getGenAI() {
-  const key = process.env.GEMINI_API_KEY || process.env.PLACES_API_KEY;
+  const key = process.env.GEMINI_API_KEY;
   if (!genAIClient && key) {
     genAIClient = new GoogleGenAI({ apiKey: key });
   }
@@ -407,7 +407,7 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
             if (dist <= maxDist) {
               let photoURL = '';
               if (p.photos && p.photos.length > 0 && p.photos[0].name) {
-                photoURL = `https://places.googleapis.com/v1/${p.photos[0].name}/media?maxHeightPx=800&maxWidthPx=800&key=${placesApiKey}`;
+                photoURL = `/api/places/photo?name=${encodeURIComponent(p.photos[0].name)}`;
               }
               candidates.push({
                 item: {
@@ -862,13 +862,55 @@ app.get('/api/community/trends', async (req, res) => {
 });
 
 // ==========================================
+// Google Places Photo Proxy (prevents API key exposure)
+// ==========================================
+const PLACE_PHOTO_NAME_REGEX = /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/;
+
+app.get('/api/places/photo', async (req, res) => {
+  const photoName = typeof req.query.name === 'string' ? req.query.name : '';
+  if (!PLACE_PHOTO_NAME_REGEX.test(photoName)) {
+    return res.status(400).json({ error: 'Invalid photo resource name' });
+  }
+  const placesApiKey = process.env.PLACES_API_KEY;
+  if (!placesApiKey) {
+    return res.status(503).json({ error: 'Places API not configured' });
+  }
+  try {
+    const upstream = await fetch(
+      `https://places.googleapis.com/v1/${photoName}/media?maxHeightPx=800&maxWidthPx=800`,
+      { headers: { 'X-Goog-Api-Key': placesApiKey } }
+    );
+    if (!upstream.ok) {
+      return res.status(upstream.status).end();
+    }
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buffer);
+  } catch (err) {
+    console.warn('[Photo Proxy] Upstream fetch failed:', err.message);
+    return res.status(502).json({ error: 'Failed to load photo' });
+  }
+});
+
+// ==========================================
 // Frontend Integration (Vite Middleware / Dist)
 // ==========================================
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      res.sendFile(path.resolve(distDir, 'index.html'));
     });
   } else {
     const { createServer: createViteServer } = await import('vite');

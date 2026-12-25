@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node server.js",
     "lint": "eslint .",
-    "test": "node tests/haversine.test.js",
+    "test": "node tests/haversine.test.js && node tests/pwa.test.js",
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android",
     "build:apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug"
