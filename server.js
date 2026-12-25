@@ -4,6 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
+import {
+  createDefaultTelemetryStore,
+  estimatePipelineCostUsd,
+  validateEventPayload,
+} from './server/telemetry.js';
+
+const telemetry = createDefaultTelemetryStore();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -205,7 +212,7 @@ function generateFallbackPlaces(craving, lat, lng, maxDist = 10.0, priceLevels =
       rating: 4.8,
       offsetLat: 0.003,
       offsetLng: 0.004,
-      image: 'https://images.unsplash.com/photo-1572656639626-6d6542617f16?auto=format&fit=crop&w=800&q=80',
+      image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80',
     },
     {
       name: 'Kopi Kenangan & Ruang Temu',
@@ -329,13 +336,27 @@ function generateFallbackPlaces(craving, lat, lng, maxDist = 10.0, priceLevels =
 // ==========================================
 // Recommendation Pipeline
 // ==========================================
-async function runRecommendationPipeline({ craving, lat, lng, maxDistance, priceLevels, lang, tasteProfile }) {
+async function runRecommendationPipeline({
+  craving,
+  lat,
+  lng,
+  maxDistance,
+  priceLevels,
+  lang,
+  tasteProfile,
+  sessionId = null,
+  mode = 'solo',
+}) {
+  const pipelineStart = Date.now();
   const maxDist = maxDistance && maxDistance > 0 ? maxDistance : 10.0;
   const placesApiKey = process.env.PLACES_API_KEY;
   const ai = getGenAI();
 
   // Step A: Sustenance Vector via Gemini
   let extractedTags = craving;
+  const extractStart = Date.now();
+  let geminiExtractUsed = false;
+  let geminiExtractFallback = !ai;
   if (ai) {
     try {
       const baseInstruction =
@@ -351,14 +372,24 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
       }, 4000);
       if (res && res.text) {
         extractedTags = res.text.trim();
+        geminiExtractUsed = true;
+      } else {
+        geminiExtractFallback = true;
       }
     } catch (err) {
+      geminiExtractFallback = true;
       console.warn('[Pipeline] Gemini tag extraction failed, falling back to raw craving:', err.message);
     }
   }
+  const extractMs = Date.now() - extractStart;
 
   // Step B: Places Search (Google Places API New or Fallback)
   let candidates = [];
+  const placesStart = Date.now();
+  let dataSource = 'mock';
+  let placesFallbackReason = placesApiKey ? null : 'missing_api_key';
+  let zeroResult = false;
+
   if (placesApiKey) {
     try {
       const priceLevelsMap = [];
@@ -426,11 +457,22 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
             }
           }
         }
+        if (candidates.length > 0) {
+          dataSource = 'places';
+          placesFallbackReason = null;
+        } else {
+          zeroResult = true;
+          placesFallbackReason = 'zero_nearby_results';
+        }
+      } else {
+        placesFallbackReason = `http_${resp.status}`;
       }
     } catch (err) {
+      placesFallbackReason = 'network_error';
       console.warn('[Pipeline] Google Places search failed:', err.message);
     }
   }
+  const placesMs = Date.now() - placesStart;
 
   // Fallback candidates if Google Places API is not configured or returned no nearby results
   if (candidates.length === 0) {
@@ -445,6 +487,10 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
   for (const c of candidates) {
     contextScores.set(c.item.id, 5.0);
   }
+
+  const rerankStart = Date.now();
+  let geminiRerankUsed = false;
+  let geminiRerankFallback = !ai;
 
   if (ai && candidates.length > 0) {
     try {
@@ -475,12 +521,19 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
               contextScores.set(item.id, clamped);
             }
           }
+          geminiRerankUsed = true;
+        } else {
+          geminiRerankFallback = true;
         }
+      } else {
+        geminiRerankFallback = true;
       }
     } catch (err) {
+      geminiRerankFallback = true;
       console.warn('[Pipeline] Semantic reranking Gemini call failed, using default scores:', err.message);
     }
   }
+  const rerankMs = Date.now() - rerankStart;
 
   // Step E: Composite Scoring & Sorting
   const scoredItems = candidates.map((c) => {
@@ -491,7 +544,31 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
 
   scoredItems.sort((a, b) => b.score - a.score);
 
-  return scoredItems.slice(0, 10).map((s) => s.item);
+  const finalItems = scoredItems.slice(0, 10).map((s) => s.item);
+  const totalMs = Date.now() - pipelineStart;
+
+  telemetry.recordPipelineRun({
+    session_id: sessionId,
+    mode,
+    extract_ms: extractMs,
+    places_ms: placesMs,
+    rerank_ms: rerankMs,
+    total_ms: totalMs,
+    gemini_extract_fallback: geminiExtractFallback,
+    gemini_rerank_fallback: geminiRerankFallback,
+    data_source: dataSource,
+    places_fallback_reason: placesFallbackReason,
+    zero_result: zeroResult,
+    candidate_count: candidates.length,
+    returned_count: finalItems.length,
+    est_cost_usd: estimatePipelineCostUsd({
+      dataSource,
+      geminiExtractUsed,
+      geminiRerankUsed,
+    }),
+  });
+
+  return finalItems;
 }
 
 // ==========================================
@@ -500,6 +577,7 @@ async function runRecommendationPipeline({ craving, lat, lng, maxDistance, price
 const app = express();
 
 app.use(express.json({ limit: '1mb' }));
+app.use(express.text({ type: 'text/plain', limit: '64kb' }));
 
 // CORS headers
 app.use((req, res, next) => {
@@ -525,7 +603,7 @@ const authMiddleware = (req, res, next) => {
 // 1. POST /api/recommendations
 app.post('/api/recommendations', async (req, res) => {
   try {
-    const { latitude, longitude, craving, max_distance, price_levels } = req.body || {};
+    const { latitude, longitude, craving, max_distance, price_levels, session_id } = req.body || {};
     if (!craving || typeof craving !== 'string' || !craving.trim()) {
       return res.status(400).json({ error: 'Craving query text is required' });
     }
@@ -544,6 +622,8 @@ app.post('/api/recommendations', async (req, res) => {
       priceLevels: price_levels,
       lang,
       tasteProfile,
+      sessionId: typeof session_id === 'string' ? session_id : null,
+      mode: 'solo',
     });
 
     res.json(results);
@@ -585,7 +665,7 @@ app.post('/api/history/swipe', authMiddleware, (req, res) => {
 // 3. POST /api/rooms/create
 app.post('/api/rooms/create', authMiddleware, async (req, res) => {
   try {
-    const { latitude, longitude, craving, max_distance, price_levels } = req.body || {};
+    const { latitude, longitude, craving, max_distance, price_levels, session_id } = req.body || {};
     if (!craving || typeof craving !== 'string' || !craving.trim()) {
       return res.status(400).json({ error: 'Craving text is required' });
     }
@@ -604,6 +684,8 @@ app.post('/api/rooms/create', authMiddleware, async (req, res) => {
       priceLevels: price_levels,
       lang,
       tasteProfile,
+      sessionId: typeof session_id === 'string' ? session_id : null,
+      mode: 'room',
     });
 
     const roomCode = generateRoomCode();
@@ -892,6 +974,35 @@ app.get('/api/places/photo', async (req, res) => {
     console.warn('[Photo Proxy] Upstream fetch failed:', err.message);
     return res.status(502).json({ error: 'Failed to load photo' });
   }
+});
+
+// 11. POST /api/events — PM Funnel Telemetry Ingestion
+app.post('/api/events', (req, res) => {
+  try {
+    let payload = req.body;
+    if (typeof payload === 'string') {
+      try {
+        payload = JSON.parse(payload);
+      } catch {
+        return res.status(400).json({ error: 'Invalid JSON payload' });
+      }
+    }
+    const { valid, error, event } = validateEventPayload(payload);
+    if (!valid) {
+      return res.status(400).json({ error });
+    }
+    telemetry.recordEvent(event);
+    return res.status(202).json({ status: 'recorded' });
+  } catch (err) {
+    console.warn('[Telemetry] Failed to record event:', err.message);
+    return res.status(500).json({ error: 'Failed to record event' });
+  }
+});
+
+// 12. GET /api/metrics — PM Decision Funnel & Pipeline Telemetry Rollup
+app.get('/api/metrics', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(telemetry.computeMetrics());
 });
 
 // ==========================================

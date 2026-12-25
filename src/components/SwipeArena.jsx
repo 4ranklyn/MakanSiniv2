@@ -3,8 +3,10 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'motion/re
 import { useTranslation } from 'react-i18next';
 import { Heart, X, Star, MapPin, Navigation, DollarSign, Users, Award, ExternalLink } from 'lucide-react';
 import { API_BASE_URL as API_URL } from '../config/api';
+import { trackEvent } from '../utils/telemetry';
 
-function SwipeCard({ location, onSwipe, isTop }) {
+function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-18, 18]);
   const opacity = useTransform(x, [-200, -100, 0, 100, 200], [0.6, 1, 1, 1, 0.6]);
@@ -108,10 +110,11 @@ function SwipeCard({ location, onSwipe, isTop }) {
             position: 'relative',
           }}
         >
-          {location.imageUrl ? (
+          {location.imageUrl && !imgFailed ? (
             <img
               src={location.imageUrl}
               alt={location.name}
+              onError={() => setImgFailed(true)}
               style={{
                 position: 'absolute',
                 inset: 0,
@@ -254,6 +257,7 @@ function SwipeCard({ location, onSwipe, isTop }) {
                 href={location.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => onMapsClick?.(location)}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -278,16 +282,57 @@ function varColorReject() {
   return '#EF4444';
 }
 
-export default function SwipeArena({ locations = [], token, roomId, onComplete, onRoomMatch }) {
+export default function SwipeArena({
+  locations = [],
+  token,
+  roomId,
+  sessionId,
+  sessionStartMs,
+  onComplete,
+  onRoomMatch,
+}) {
   const { t } = useTranslation();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [acceptedLocations, setAcceptedLocations] = useState([]);
   const [consensusMatch, setConsensusMatch] = useState(null);
 
   const currentLoc = locations[currentIndex];
+  const mode = roomId ? 'room' : 'solo';
+
+  const handleCardMapsClick = (loc) => {
+    trackEvent(
+      {
+        session_id: sessionId,
+        type: 'maps_click',
+        mode,
+        restaurant_id: loc.id,
+        restaurant_name: loc.name,
+        rank: loc.rank ?? currentIndex + 1,
+        swipe_count: currentIndex,
+        elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+        source: 'arena',
+      },
+      { beacon: true }
+    );
+  };
 
   const handleSwipe = async (action) => {
     if (!currentLoc) return;
+
+    const swipeNumber = currentIndex + 1;
+
+    // Emit PM funnel swipe telemetry
+    trackEvent({
+      session_id: sessionId,
+      type: 'swipe',
+      mode,
+      restaurant_id: currentLoc.id,
+      restaurant_name: currentLoc.name,
+      action,
+      rank: currentLoc.rank ?? swipeNumber,
+      swipe_count: swipeNumber,
+      elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+    });
 
     // Record swipe locally
     let nextAccepted = acceptedLocations;
@@ -340,7 +385,7 @@ export default function SwipeArena({ locations = [], token, roomId, onComplete, 
 
     const nextIndex = currentIndex + 1;
     if (nextIndex >= locations.length) {
-      onComplete(nextAccepted);
+      onComplete(nextAccepted, nextIndex);
     } else {
       setCurrentIndex(nextIndex);
     }
@@ -436,6 +481,7 @@ export default function SwipeArena({ locations = [], token, roomId, onComplete, 
                 location={loc}
                 isTop={isTop}
                 onSwipe={handleSwipe}
+                onMapsClick={handleCardMapsClick}
               />
             );
           })}
@@ -592,7 +638,7 @@ export default function SwipeArena({ locations = [], token, roomId, onComplete, 
                 type="button"
                 onClick={() => {
                   setConsensusMatch(null);
-                  onComplete([consensusMatch]);
+                  onComplete([consensusMatch], currentIndex + 1);
                 }}
                 style={{
                   width: '100%',

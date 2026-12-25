@@ -2,8 +2,16 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, RotateCcw, Share2, Star, Navigation, DollarSign, MapPin, Check } from 'lucide-react';
+import { trackEvent } from '../utils/telemetry';
 
-export default function ResultView({ acceptedLocations = [], onRestart }) {
+export default function ResultView({
+  acceptedLocations = [],
+  sessionId,
+  sessionStartMs,
+  swipeCount = 0,
+  mode = 'solo',
+  onRestart,
+}) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
@@ -14,6 +22,13 @@ export default function ResultView({ acceptedLocations = [], onRestart }) {
   };
 
   const handleShare = async () => {
+    trackEvent({
+      session_id: sessionId,
+      type: 'share_verdict',
+      mode,
+      swipe_count: swipeCount,
+      elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+    });
     const text = acceptedLocations.map((loc, i) => `${i + 1}. ${loc.name} (${loc.rating}⭐)`).join('\n');
     const shareData = {
       title: 'MakanSini Food Verdict',
@@ -213,6 +228,22 @@ export default function ResultView({ acceptedLocations = [], onRestart }) {
                   href={mapsUrl}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() =>
+                    trackEvent(
+                      {
+                        session_id: sessionId,
+                        type: 'maps_click',
+                        mode,
+                        restaurant_id: loc.id,
+                        restaurant_name: loc.name,
+                        rank: loc.rank ?? index + 1,
+                        swipe_count: swipeCount,
+                        elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+                        source: 'verdict',
+                      },
+                      { beacon: true }
+                    )
+                  }
                   style={{
                     display: 'flex',
                     alignItems: 'center',

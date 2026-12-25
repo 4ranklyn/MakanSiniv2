@@ -6,6 +6,7 @@ import SurveyView from './components/SurveyView';
 import SwipeArena from './components/SwipeArena';
 import ResultView from './components/ResultView';
 import { DEFAULT_LOCATION } from './utils/haversine';
+import { createSessionId, trackEvent } from './utils/telemetry';
 import CommunityView from './components/CommunityView';
 import { usePWA } from './hooks/usePWA';
 import { Compass, MessageSquare, AlertCircle, X, Download, WifiOff } from 'lucide-react';
@@ -94,7 +95,7 @@ function classifyCategory(name) {
 }
 
 function mapBackendLocations(data) {
-  return (data || []).map((loc) => {
+  return (data || []).map((loc, idx) => {
     const cat = classifyCategory(loc.name);
     const budg = classifyBudget(loc.name);
     const distTag = loc.distance <= 1.5 ? 'WALK' : loc.distance <= 5.0 ? 'RIDE' : 'GLOBAL';
@@ -111,6 +112,7 @@ function mapBackendLocations(data) {
       category: cat,
       budget: budg,
       imageUrl: loc.imageUrl || '',
+      rank: idx + 1,
     };
   });
 }
@@ -147,9 +149,12 @@ export default function App() {
   const [locations, setLocations] = useState([]);
   const [errorMessage, setErrorMessage] = useState(null);
 
-  /* ── Vibe Room State ── */
+  /* ── Vibe Room & Telemetry Session State ── */
   const [currentRoomId, setCurrentRoomId] = useState(null);
   const [, setRoomMatch] = useState(null);
+  const [sessionId, setSessionId] = useState(() => createSessionId());
+  const [sessionStartMs, setSessionStartMs] = useState(null);
+  const [sessionSwipeCount, setSessionSwipeCount] = useState(0);
 
   const [acceptedLocations, setAcceptedLocations] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -157,6 +162,13 @@ export default function App() {
   /* ── Phase 1 → 2 transition (Solo Mode) ── */
   const handleSurveyComplete = useCallback(
     ({ craving, max_distance, price_levels }) => {
+      const nextSessionId = createSessionId();
+      const startedAt = Date.now();
+      setSessionId(nextSessionId);
+      setSessionStartMs(startedAt);
+      setSessionSwipeCount(0);
+      trackEvent({ session_id: nextSessionId, type: 'craving_submit', mode: 'solo' });
+
       setIsLoading(true);
       setErrorMessage(null);
       setCurrentRoomId(null);
@@ -180,6 +192,7 @@ export default function App() {
               craving,
               max_distance,
               price_levels,
+              session_id: nextSessionId,
             }),
           });
 
@@ -209,6 +222,12 @@ export default function App() {
   /* ── Create Vibe Room ── */
   const handleCreateRoom = useCallback(
     async ({ craving, max_distance, price_levels }) => {
+      const nextSessionId = createSessionId();
+      setSessionId(nextSessionId);
+      setSessionStartMs(Date.now());
+      setSessionSwipeCount(0);
+      trackEvent({ session_id: nextSessionId, type: 'craving_submit', mode: 'room' });
+
       setIsLoading(true);
       setErrorMessage(null);
       try {
@@ -228,6 +247,7 @@ export default function App() {
             craving,
             max_distance,
             price_levels,
+            session_id: nextSessionId,
           }),
         });
 
@@ -291,10 +311,32 @@ export default function App() {
   /* ── Room Match Handler ── */
   const handleRoomMatch = useCallback((restaurant) => {
     setRoomMatch(restaurant);
-  }, []);
+    trackEvent({
+      session_id: sessionId,
+      type: 'room_match',
+      mode: 'room',
+      restaurant_id: restaurant?.id,
+      restaurant_name: restaurant?.name,
+      elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+    });
+  }, [sessionId, sessionStartMs]);
 
   /* ── Arena → Verdict ── */
-  const handleArenaComplete = useCallback((accepted) => {
+  const handleArenaComplete = useCallback((accepted, swipeTotal = 0) => {
+    const mode = currentRoomId ? 'room' : 'solo';
+    const elapsedMs = sessionStartMs ? Date.now() - sessionStartMs : undefined;
+    setSessionSwipeCount(swipeTotal);
+
+    if (accepted.length === 0) {
+      trackEvent({
+        session_id: sessionId,
+        type: 'desperation_trigger',
+        mode,
+        swipe_count: swipeTotal,
+        elapsed_ms: elapsedMs,
+      });
+    }
+
     let finalized = [...accepted];
     if (finalized.length < 3) {
       const acceptedIds = new Set(finalized.map((loc) => loc.id));
@@ -308,9 +350,17 @@ export default function App() {
     }
     // Limit to exactly 3
     finalized = finalized.slice(0, 3);
+    trackEvent({
+      session_id: sessionId,
+      type: 'verdict_shown',
+      mode,
+      liked_count: accepted.length,
+      swipe_count: swipeTotal,
+      elapsed_ms: elapsedMs,
+    });
     setAcceptedLocations(finalized);
     setAppState('VERDICT');
-  }, [locations]);
+  }, [locations, currentRoomId, sessionId, sessionStartMs]);
 
   /* ── Restart Protocol ── */
   const handleRestart = useCallback(() => {
@@ -645,6 +695,8 @@ export default function App() {
                 locations={locations}
                 token={token}
                 roomId={currentRoomId}
+                sessionId={sessionId}
+                sessionStartMs={sessionStartMs}
                 onComplete={handleArenaComplete}
                 onRoomMatch={handleRoomMatch}
               />
@@ -660,6 +712,10 @@ export default function App() {
             >
               <ResultView
                 acceptedLocations={acceptedLocations}
+                sessionId={sessionId}
+                sessionStartMs={sessionStartMs}
+                swipeCount={sessionSwipeCount}
+                mode={currentRoomId ? 'room' : 'solo'}
                 onRestart={handleRestart}
               />
             </motion.div>
