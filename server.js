@@ -28,15 +28,17 @@ function getGenAI() {
   return genAIClient;
 }
 
-// Resilient Gemini Model Fallback Ladder (ordered by availability and latency)
+// Resilient Gemini Model Fallback Ladder (verified stable IDs, ordered by capability and latency)
 const GEMINI_MODEL_LADDER = [
+  ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
   'gemini-3.6-flash',
-  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
   'gemini-flash-latest',
-  'gemini-3.7-flash',
-];
+].filter(Boolean);
 
-async function callGeminiWithTimeout(ai, options, timeoutMs = 4000) {
+async function callGeminiWithTimeout(ai, options, timeoutMs = 6000) {
   let lastError = null;
   const preferredModel = options.model || GEMINI_MODEL_LADDER[0];
   const modelsToTry = [
@@ -357,6 +359,7 @@ async function runRecommendationPipeline({
   const extractStart = Date.now();
   let geminiExtractUsed = false;
   let geminiExtractFallback = !ai;
+  let geminiExtractError = ai ? null : 'missing_api_key';
   if (ai) {
     try {
       const baseInstruction =
@@ -367,17 +370,19 @@ async function runRecommendationPipeline({
       const prompt = tasteProfile ? `${baseInstruction}\n\nContext: ${tasteProfile}\n\nCraving: ${craving}` : `${baseInstruction}\n\nCraving: ${craving}`;
 
       const res = await callGeminiWithTimeout(ai, {
-        model: 'gemini-3.6-flash',
+        model: GEMINI_MODEL_LADDER[0],
         contents: prompt,
-      }, 4000);
+      }, 6000);
       if (res && res.text) {
         extractedTags = res.text.trim();
         geminiExtractUsed = true;
       } else {
         geminiExtractFallback = true;
+        geminiExtractError = 'empty_response';
       }
     } catch (err) {
       geminiExtractFallback = true;
+      geminiExtractError = String(err?.message || 'unknown_error').slice(0, 120);
       console.warn('[Pipeline] Gemini tag extraction failed, falling back to raw craving:', err.message);
     }
   }
@@ -491,6 +496,7 @@ async function runRecommendationPipeline({
   const rerankStart = Date.now();
   let geminiRerankUsed = false;
   let geminiRerankFallback = !ai;
+  let geminiRerankError = ai ? null : 'missing_api_key';
 
   if (ai && candidates.length > 0) {
     try {
@@ -506,9 +512,9 @@ async function runRecommendationPipeline({
       const prompt = `Craving: "${craving}"\n\nCandidates:\n${candidateList}${tasteProfile ? `\n\nTaste Profile: ${tasteProfile}` : ''}`;
 
       const res = await callGeminiWithTimeout(ai, {
-        model: 'gemini-3.6-flash',
+        model: GEMINI_MODEL_LADDER[0],
         contents: `${sysInstruction}\n\n${prompt}`,
-      }, 4000);
+      }, 6000);
 
       if (res && res.text) {
         let cleanJson = res.text.trim();
@@ -524,12 +530,15 @@ async function runRecommendationPipeline({
           geminiRerankUsed = true;
         } else {
           geminiRerankFallback = true;
+          geminiRerankError = 'invalid_json_array';
         }
       } else {
         geminiRerankFallback = true;
+        geminiRerankError = 'empty_response';
       }
     } catch (err) {
       geminiRerankFallback = true;
+      geminiRerankError = String(err?.message || 'unknown_error').slice(0, 120);
       console.warn('[Pipeline] Semantic reranking Gemini call failed, using default scores:', err.message);
     }
   }
@@ -555,7 +564,10 @@ async function runRecommendationPipeline({
     rerank_ms: rerankMs,
     total_ms: totalMs,
     gemini_extract_fallback: geminiExtractFallback,
+    gemini_extract_error: geminiExtractError,
     gemini_rerank_fallback: geminiRerankFallback,
+    gemini_rerank_error: geminiRerankError,
+    extracted_tags: String(extractedTags || '').slice(0, 80),
     data_source: dataSource,
     places_fallback_reason: placesFallbackReason,
     zero_result: zeroResult,
@@ -917,9 +929,9 @@ app.get('/api/community/trends', async (req, res) => {
     const prompt = `Analisis data ulasan komunitas berikut. Hasilkan ringkasan singkat maksimal 2 kalimat mengenai tren rasa saat ini beserta 3 tags relevan. Respons HARUS menggunakan bahasa yang sesuai dengan parameter: ${lang}. Jika 'en', gunakan English. Jika 'id', gunakan Bahasa Indonesia. Kembalikan HANYA JSON: { "summary": "...", "tags": ["tag1", "tag2", "tag3"] }. Jangan sertakan markdown code fences.\n\nReviews:\n${aggregate}`;
 
     const resp = await callGeminiWithTimeout(ai, {
-      model: 'gemini-3.6-flash',
+      model: GEMINI_MODEL_LADDER[0],
       contents: prompt,
-    }, 4000);
+    }, 6000);
 
     if (resp && resp.text) {
       let clean = resp.text.trim();
