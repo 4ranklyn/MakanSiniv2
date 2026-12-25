@@ -1,17 +1,13 @@
 # =========================================================================
 # CRUCIAL APP SECURE - DO NOT REMOVE
 # =========================================================================
-# Backend Secrets
-backend/.env
-backend/.env.*
-backend/secrets/
+# Environment variables & Secrets
+.env
+.env.*
+*.local
+secrets/
 *service-account*.json
 *.key.json
-
-# Frontend Secrets
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
 
 # System Files
 .DS_Store
@@ -20,24 +16,20 @@ Thumbs.db
 # =========================================================================
 # Dependencies & Build Outputs
 # =========================================================================
-# Go Backend
-backend/dist/
-backend/bin/
-backend/*.exe
-backend/server.exe
-backend/*.test
+node_modules/
+dist/
+build/
+.vite/
 
-# SQLite Database Files
-*.db
-*.db-wal
-*.db-shm
-
-# Node/Vite Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/build/
-frontend/.vite/
-
-# Capacitor Android/iOS builds (if generated inside root)
-frontend/android/
-frontend/ios/
+# Android Native Build Outputs (preserve source code and gradle wrappers)
+android/.gradle/
+android/app/build/
+android/build/
+android/.idea/
+android/*.iml
+android/app/*.iml
+android/captures/
+android/.cxx/
+local.properties
+*.apk
+*.aab

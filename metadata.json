@@ -1,0 +1,10 @@
+{
+  "name": "MakanSini — The Hunger Protocol",
+  "description": "Solve 'what should I eat?' in under 60 seconds with swipe-powered food discovery.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

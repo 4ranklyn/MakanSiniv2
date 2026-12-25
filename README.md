@@ -1,122 +1,153 @@
 # MakanSini — The Hunger Protocol 🍜 ✨
 
-[![Go Version](https://img.shields.io/badge/Go-1.25.5-blue.svg)](https://golang.org)
-[![React Version](https://img.shields.io/badge/React-19-cyan.svg)](https://react.dev)
-[![Vite Version](https://img.shields.io/badge/Vite-8-purple.svg)](https://vite.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-22.x-green.svg)](https://nodejs.org)
+[![React](https://img.shields.io/badge/React-19-cyan.svg)](https://react.dev)
+[![Vite](https://img.shields.io/badge/Vite-8-purple.svg)](https://vite.dev)
 [![Capacitor](https://img.shields.io/badge/Capacitor-Android_Native-green.svg)](https://capacitorjs.com)
-[![AI Engine](https://img.shields.io/badge/LLM-Gemini_2.0_Flash-purple.svg)](https://deepmind.google/technologies/gemini/)
+[![AI Engine](https://img.shields.io/badge/LLM-Gemini_Flash-purple.svg)](https://deepmind.google/technologies/gemini/)
+[![Google Cloud Run](https://img.shields.io/badge/Deployed-Cloud_Run-blue.svg)](https://cloud.google.com/run)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**MakanSini** is an ultra-fast, cross-platform social journal and AI-powered recommendation client designed to instantly solve the universal "what should we eat today?" dilemma. By combining natural language semantic reasoning with strict, deterministic geospasial coordinates and dual-language localization, MakanSini delivers an optimized culinary matching experience in a sleek, glassmorphic swipe interface.
+**MakanSini** is an ultra-fast, cross-platform food discovery app that solves the universal *"What should I eat today?"* dilemma in under 60 seconds. Combining Gemini AI semantic reasoning with deterministic geospatial coordinates and a Tinder-style swipe interface, MakanSini delivers high-precision culinary matching in a sleek glassmorphic UI.
 
 ---
 
-## 🚀 Key Engineering Moats & Core Features
+## 📱 Android APK & GitHub Release Model
 
-### 1. Triple-Threat Recommendation Engine (Solo Mode)
-MakanSini bypasses standard keyword-matching limitations by processing natural language food cravings through a robust, 5-stage server-side data pipeline:
-* **Sustenance Vector Extraction:** Parses abstract user inputs (e.g., *"something warm, soupy, and budget-friendly for a rainy day"*) using `gemini-2.0-flash` into up to 3 optimized, high-signal search keywords while factoring in the user's historical *Taste Profile* weight.
-* **Deterministic Spatial Search:** Executes high-accuracy geographic queries against the Google Places API (New) constrained strictly within the user's selected radius.
-* **Haversine Spacial Filtering:** Instantly eliminates out-of-bounds restaurant candidates on the server using great-circle distance mathematical verification.
-* **Semantic Reranking:** Leverages Gemini AI to dynamically assign conceptual relevance scores (0–10) checking how well a restaurant's menu matches the raw user mood.
-* **Composite Scoring Formula:** Sorts and serves the Top 10 cards using a weighted multi-factor calculation:
-  $$\text{Score} = (\text{Rating} \times 1.0) + (\text{ContextScore} \times 1.5) - (\text{Distance}_{\text{km}} \times 0.4)$$
+MakanSini provides an automated **GitHub Release pipeline** for compiling and publishing the Android APK:
 
-### 2. Taste Timeline & AI Local Trends Engine
-* **Anonymous Community Posting:** Users can publish culinary experiences instantly under a self-selected pseudonym Local Handle without navigating heavy, conversion-killing sign-in walls.
-* **AI Smart Trend Analyst:** The backend continuously aggregates the latest 50 community reviews and feeds them into Gemini AI to generate a dynamic, 2-sentence local culinary trend summary complete with animated trend keyword pill chips.
+### 1. Automated GitHub Actions Release Workflow
+The workflow at `.github/workflows/release-apk.yml` triggers on:
+* Any git tag push matching `v*` (e.g., `git tag v1.0.0 && git push origin v1.0.0`)
+* **Manual trigger** (`workflow_dispatch`) directly in the GitHub Actions dashboard with customizable release title and tag.
 
-### 3. End-to-End Internationalization (i18n)
-* **Frontend:** Complete bilingual interface state support (**Bahasa Indonesia 🇮🇩 | English 🇬🇧**) built with `i18next` and persistent caching via `localStorage`.
-* **Backend:** Adaptive AI prompts that scan incoming `Accept-Language` request headers, forcing the Gemini engine to output structural response summaries and tags in the user's active language choice.
+The workflow automatically:
+1. Sets up Node.js 20, Temurin JDK 17, and the Android SDK.
+2. Installs dependencies and builds the production web distribution (`npm run build`).
+3. Syncs web assets into the Capacitor native Android project (`npx cap sync android`).
+4. Compiles the APK via Gradle:
+   * **Debug APK (`MakanSini-vX.X.X-debug.apk`)**: Ready to install directly on any physical device or emulator without custom keystore signing.
+   * **Release APK (`MakanSini-vX.X.X-release-unsigned.apk`)**: Ready for signing and Play Store or enterprise distribution.
+5. Publishes a new GitHub Release with the APK binaries attached as downloadable assets.
 
-### 4. Cross-Platform Native Android Compilation
-* Fully wrapped using **Capacitor**, compiling web-optimized bundles straight into a native Gradle project workspace.
-* Integrated environment-detection configurations to swap networking rules gracefully between local host network loops (`10.0.2.2:8080`) for emulators, explicit local Wi-Fi IPs for physical mobile debugging, and target cloud hosting URLs.
-
----
-
-## 📦 Monorepo Directory Layout
-
-```text
-makansini_bwai/                  # Root Workspace
-├── frontend/                     # React 19 + Vite 8 App (Glassmorphic System)
-│   ├── src/components/           # UI Views (SwipeArena, SurveyView, CommunityView)
-│   ├── src/config/api.js         # Adaptive API Base URL Config (Local/Android/Cloud)
-│   ├── src/config/i18n.js        # Localization Dictionary Management (ID/EN)
-│   └── android/                  # Native Android Studio project structure (Capacitor)
-├── backend/                      # Go REST API Microservice (Clean Architecture)
-│   ├── database/                 # SQLite + GORM Instance Engine (CGO-free)
-│   ├── services/                 # External Integrations (Gemini GenAI SDK, Google Places)
-│   └── main.go                   # Main Entrypoint & Guest Injection Context
-└── .gitignore                    # Global environment & dependency guardrails
-
-```
-
----
-
-## 🛠️ Local Installation & Setup
-
-### Prerequisites
-
-* Go 1.25.5+
-* Node.js v18+
-* Android Studio (with Android SDK Platform-Tools & SDK 35+)
-
-### 1. Fire Up the Go Backend
-
-Navigate into the backend workspace, configure your Google Cloud Platform environments, and start the engine:
+### 2. Local Android APK Build
+To build the APK locally on a machine with Android Studio / JDK 17 installed:
 
 ```bash
-cd backend
-go run main.go
+# Build web assets and compile Android debug APK
+npm run build:apk
 
+# Output APK path:
+# android/app/build/outputs/apk/debug/app-debug.apk
 ```
-
-*The API gateway will instantly boot up at `http://localhost:8080` and seed your standalone mock user profile database (`makansini.db`) automatically.*
-
-### 2. Run the Frontend Web Client
-
-Open a separate terminal instance, enter the frontend workspace, install packages, and boot the dev server:
-
-```bash
-cd frontend
-npm install
-npm run dev
-
-```
-
-*Access the rich user interface on your browser at `http://localhost:5173`.*
-
-### 3. Compile and Launch Directly on a Physical Android Phone
-
-Ensure **USB Debugging** is switched on in your smartphone's Developer Options, link it via USB, and run the sequential PowerShell script from the `frontend/` directory:
-
-```powershell
-cd frontend
-npm run build
-npx cap sync android
-npx cap run android
-
-```
-
-*Select your active device path from the CLI prompt to build the Gradle asset pipeline and watch the application boot natively onto your phone screen.*
 
 ---
 
-## 🧪 Comprehensive Verification Suite (100% PASS)
+## ☁️ Google Cloud Run Backend Integration
 
-* **Backend Unit Verification (`go test ./...`):** Validates environment setup parsing, cross-origin resource sharing (CORS) rules, and mathematical Haversine geofence boundaries.
-* **Frontend Runtime Verification (`npm run test`):** Ensures browser-side coordinate processing logic maintains strict synchronization integrity with spatial constraints.
+The application features a unified full-stack architecture where the Express API and Vite frontend run seamlessly together in a single container on **Google Cloud Run**:
+
+* **Web Mode:** When accessed from the browser or Cloud Run URL, the app serves the responsive web interface and executes `/api/*` requests locally.
+* **Native Android Mode:** When running inside the compiled Android APK, `src/config/api.js` automatically routes API calls to the hosted production Cloud Run service:
+  ```
+  https://ais-pre-3ojkvj6aqduamg2fq6gzzw-45966220463.asia-southeast1.run.app
+  ```
+* **CORS & Permissions:** The Cloud Run backend permits cross-origin requests from the Android webview (`capacitor://localhost`, `http://localhost`) with strict JSON schema validation.
+
+---
+
+## 🔒 Security Architecture & Cloud Run Deployment
+
+### 1. Prerequisites & GCP APIs
+Enable the necessary Google Cloud services:
+
+```bash
+gcloud services enable run.googleapis.com \
+  secretmanager.googleapis.com \
+  firestore.googleapis.com \
+  cloudbuild.googleapis.com
+```
+
+### 2. Secret Management Setup
+Store sensitive API keys in Google Cloud Secret Manager instead of hardcoding:
+
+```bash
+# Create and populate secrets
+gcloud secrets create GEMINI_API_KEY --replication-policy="automatic"
+echo -n "YOUR_GEMINI_API_KEY" | gcloud secrets versions add GEMINI_API_KEY --data-file=-
+
+gcloud secrets create PLACES_API_KEY --replication-policy="automatic"
+echo -n "YOUR_PLACES_API_KEY" | gcloud secrets versions add PLACES_API_KEY --data-file=-
+
+# Grant Cloud Run runtime service account access to read secrets
+PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format="value(projectNumber)")
+
+gcloud secrets add-iam-policy-binding GEMINI_API_KEY \
+  --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding PLACES_API_KEY \
+  --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+### 3. Deploy to Cloud Run
+Deploy the application with dynamic secret binding and port 3000:
+
+```bash
+gcloud run deploy makansini \
+  --source . \
+  --platform managed \
+  --region asia-southeast1 \
+  --allow-unauthenticated \
+  --port 3000 \
+  --set-secrets="GEMINI_API_KEY=GEMINI_API_KEY:latest,PLACES_API_KEY=PLACES_API_KEY:latest"
+```
+
+### 4. Verification Binding (Campaign Requirement)
+Apply the mandatory resource label to register the service for automated challenge verification:
+
+```bash
+gcloud run services update makansini \
+  --update-labels=dev-tutorial=cloud-run-ai-challenge \
+  --region=asia-southeast1
+```
+
+### 5. Secure Firestore Rules
+For persistent interactions, use owner-bound user isolation rules (`firestore.rules`):
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/interactions/{interactionId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/swipes/{swipeId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /community_posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && request.auth.uid == resource.data.userId;
+    }
+  }
+}
+```
+
+---
+
+## 🧪 Comprehensive Walkthrough & Test Suite
+
+### Automated Tests
+Run unit tests to verify mathematical geographic calculations:
+```bash
+npm run test     # Tests Haversine distance, bounds, thresholds
+npm run lint     # Validates ESLint rules (0 warnings, 0 errors)
+npm run build    # Validates production Vite build
+```
 
 ---
 
 ## 📜 License
-
-Distributed under the **MIT License**. See `LICENSE` for more information.
-
----
-
-## 🏆 Core Architecture Lead
-
-* **Jasson Franklyn Wang** — Informatics Undergraduate, Universitas Sebelas Maret (UNS), Surakarta, Indonesia.
+Distributed under the **MIT License**.
