@@ -127,7 +127,9 @@ function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
         {/* Card Header / Image or Illustration */}
         <div
           style={{
-            height: '180px',
+            height: '44%',
+            minHeight: '140px',
+            maxHeight: '185px',
             background: 'linear-gradient(135deg, #D9531E 0%, #C43700 100%)',
             display: 'flex',
             flexDirection: 'column',
@@ -283,7 +285,7 @@ function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
 
           {/* External Map Link */}
           {location.mapsUrl && (
-            <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
+            <div style={{ marginTop: 'auto', paddingTop: '4px' }}>
               <a
                 href={location.mapsUrl}
                 target="_blank"
@@ -292,14 +294,16 @@ function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '0.75rem',
+                  gap: '6px',
+                  minHeight: '40px',
+                  padding: '6px 4px',
+                  fontSize: '0.8125rem',
                   fontWeight: 700,
                   color: 'var(--color-accent)',
                   textDecoration: 'none',
                 }}
               >
-                {t('view_on_map')} <ExternalLink size={12} aria-hidden="true" />
+                {t('view_on_map')} <ExternalLink size={13} aria-hidden="true" />
               </a>
             </div>
           )}
@@ -436,7 +440,8 @@ export default function SwipeArena({
       let nextAccepted = acceptedLocations;
       const isPass = action === 'pass';
       if (!isPass) {
-        nextAccepted = [...acceptedLocations, currentLoc];
+        const taggedLoc = action === 'superlike' ? { ...currentLoc, superliked: true } : currentLoc;
+        nextAccepted = [...acceptedLocations, taggedLoc];
       }
 
       const apiAction = isPass ? 'dislike' : 'like';
@@ -536,6 +541,19 @@ export default function SwipeArena({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [currentLoc, activeMatch, isWaitingForRoomMatch, handleSwipe]);
 
+  // Escape key dismisses/proceeds from Vibe Room consensus modal
+  useEffect(() => {
+    if (!activeMatch) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        setLocalMatch(null);
+        onComplete?.([activeMatch], Math.min(currentIndex + 1, locations.length));
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [activeMatch, currentIndex, locations.length, onComplete]);
+
   const displayedCardNumber = Math.min(currentIndex + 1, Math.max(locations.length, 1));
 
   return (
@@ -576,7 +594,6 @@ export default function SwipeArena({
             <Users size={14} aria-hidden="true" />
             {t('room_badge')}: {roomId}
           </span>
-          <span aria-hidden="true">•</span>
           <span>{t('room_members_count', { count: memberCount })}</span>
           <button
             id="btn-copy-room-code"
@@ -587,8 +604,9 @@ export default function SwipeArena({
               border: '1px solid var(--color-accent)',
               color: 'var(--color-accent)',
               borderRadius: 'var(--radius-full)',
-              padding: '2px 8px',
-              fontSize: '0.6875rem',
+              minHeight: '32px',
+              padding: '4px 10px',
+              fontSize: '0.75rem',
               fontWeight: 700,
               cursor: 'pointer',
               display: 'inline-flex',
@@ -743,7 +761,7 @@ export default function SwipeArena({
               position: 'relative',
               width: '100%',
               maxWidth: '360px',
-              height: '400px',
+              height: 'clamp(320px, 48dvh, 420px)',
               margin: '0 auto',
             }}
           >
@@ -923,7 +941,6 @@ export default function SwipeArena({
                   color: 'var(--color-accent)',
                 }}
               >
-                <span aria-hidden="true">🍜 </span>
                 {activeMatch.name}
               </div>
               <button

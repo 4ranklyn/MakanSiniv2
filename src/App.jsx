@@ -180,7 +180,11 @@ export default function App() {
     };
   }, []);
   const [appState, setAppState] = useState('SURVEY');
-  const [currentTab, setCurrentTab] = useState('discover'); // 'discover' | 'community'
+  const [currentTab, setCurrentTab] = useState(() => {
+    if (typeof window === 'undefined') return 'discover';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    return tabParam === 'community' ? 'community' : 'discover';
+  }); // 'discover' | 'community'
   const [, setUserFilters] = useState({
     budget: null,
     distance: null,
@@ -213,6 +217,29 @@ export default function App() {
       document.documentElement.lang = i18n.language || 'id';
     }
   }, [i18n.language]);
+
+  /* ── Sync active tab with ?tab= URL query param ── */
+  const handleSelectTab = useCallback((nextTab) => {
+    setCurrentTab(nextTab);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (nextTab === 'community') {
+      url.searchParams.set('tab', 'community');
+    } else {
+      url.searchParams.delete('tab');
+    }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      setCurrentTab(tabParam === 'community' ? 'community' : 'discover');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleSurveyDraftChange = useCallback((patchOrUpdater) => {
     setSurveyDraft((prev) =>
@@ -434,7 +461,7 @@ export default function App() {
         });
       }
 
-      let finalized = [...accepted];
+      let finalized = [...accepted].sort((a, b) => Number(Boolean(b.superliked)) - Number(Boolean(a.superliked)));
       if (finalized.length < 3) {
         const acceptedIds = new Set(finalized.map((loc) => loc.id));
         const remaining = locations.filter((loc) => !acceptedIds.has(loc.id));
@@ -489,15 +516,15 @@ export default function App() {
       {/* ── Brand Header ── */}
       <header
         style={{
-          display: 'flex',
-          justifyContent: 'center',
+          display: 'grid',
+          gridTemplateColumns: '1fr auto 1fr',
           alignItems: 'center',
-          padding: '16px 20px 8px',
-          position: 'relative',
+          gap: '8px',
+          padding: '12px 20px 6px',
         }}
       >
-        {(canInstall || isIosInstallHint) && (
-          <div style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+          {(canInstall || isIosInstallHint) && (
             <button
               type="button"
               onClick={() => (canInstall ? promptInstall() : setShowIosHint((v) => !v))}
@@ -505,29 +532,31 @@ export default function App() {
                 background: 'var(--color-accent)',
                 border: 'none',
                 borderRadius: '20px',
-                padding: '6px 11px',
+                minHeight: '40px',
+                padding: '6px 12px',
                 color: '#fff',
-                fontSize: '0.72rem',
+                fontSize: '0.75rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '4px',
+                gap: '5px',
                 boxShadow: 'var(--shadow-card)',
+                whiteSpace: 'nowrap',
               }}
               aria-label={t('install_app')}
             >
-              <Download size={13} aria-hidden="true" />
+              <Download size={14} aria-hidden="true" />
               {t('install_app')}
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
-        <div style={{ textAlign: 'center', flex: 1 }}>
+        <div style={{ textAlign: 'center', minWidth: 0 }}>
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
+            transition={{ duration: 0.4, ease: [0.34, 1.56, 0.64, 1] }}
           >
             <h1
               style={{
@@ -537,18 +566,17 @@ export default function App() {
                 letterSpacing: '-0.02em',
                 color: 'var(--color-ink)',
                 margin: 0,
+                lineHeight: 1.2,
               }}
             >
-              <span aria-hidden="true">🍜 </span>Makan<span style={{ color: 'var(--color-accent)' }}>Sini</span>
+              Makan<span style={{ color: 'var(--color-accent)' }}>Sini</span>
             </h1>
             <p
               style={{
-                fontSize: '0.6875rem',
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
+                fontSize: '0.75rem',
+                fontWeight: 500,
                 color: 'var(--color-ink-muted)',
-                marginTop: '1px',
+                marginTop: '2px',
                 marginBottom: 0,
               }}
             >
@@ -558,7 +586,7 @@ export default function App() {
         </div>
 
         {/* ── Accessible Language Toggle ── */}
-        <div style={{ position: 'absolute', right: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             id="btn-language-toggle"
             type="button"
@@ -566,22 +594,36 @@ export default function App() {
             aria-label={t('switch_language')}
             aria-pressed={i18n.language === 'en'}
             style={{
-              background: 'var(--color-glass)',
-              border: '1px solid var(--color-glass-border)',
+              background: 'var(--color-card-bg)',
+              border: '1px solid var(--color-card-border)',
               borderRadius: '20px',
+              minHeight: '40px',
               padding: '6px 12px',
               color: 'var(--color-ink)',
               fontSize: '0.75rem',
               fontWeight: 700,
               cursor: 'pointer',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
-              boxShadow: 'var(--shadow-elevated)',
+              boxShadow: 'var(--shadow-card)',
+              whiteSpace: 'nowrap',
             }}
           >
-            <span aria-hidden="true">
-              {i18n.language === 'id' ? '🇮🇩 ID | 🇬🇧 EN' : '🇬🇧 EN | 🇮🇩 ID'}
+            <span
+              aria-hidden="true"
+              style={{ color: i18n.language === 'id' ? 'var(--color-accent)' : 'var(--color-ink-muted)' }}
+            >
+              ID
+            </span>
+            <span aria-hidden="true" style={{ color: 'var(--color-card-border)' }}>
+              /
+            </span>
+            <span
+              aria-hidden="true"
+              style={{ color: i18n.language === 'en' ? 'var(--color-accent)' : 'var(--color-ink-muted)' }}
+            >
+              EN
             </span>
           </button>
         </div>
@@ -894,9 +936,10 @@ export default function App() {
               id={`tab-${tab.id}`}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => setCurrentTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               style={{
                 position: 'relative',
+                minHeight: '44px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',

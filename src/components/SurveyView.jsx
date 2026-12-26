@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { Compass, Users, Sparkles, Navigation, DollarSign, ArrowRight } from 'lucide-react';
+import { Compass, Users, Plus, Navigation, DollarSign, ArrowRight } from 'lucide-react';
 import ToggleChipGroup from './ui/ToggleChipGroup';
 import DisclosureButton from './ui/DisclosureButton';
 import StatusAlert from './ui/StatusAlert';
@@ -99,13 +99,13 @@ export default function SurveyView({
   };
 
   return (
-    <div style={{ padding: '16px 20px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ padding: '12px 20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* ── Headline & Prompt ── */}
-      <div style={{ textAlign: 'center', margin: '8px 0 4px' }}>
+      <div style={{ textAlign: 'center', margin: '4px 0 0' }}>
         <h2
           style={{
             fontFamily: 'var(--font-heading)',
-            fontSize: '1.5rem',
+            fontSize: '1.375rem',
             fontWeight: 800,
             color: 'var(--color-ink)',
             letterSpacing: '-0.02em',
@@ -118,14 +118,17 @@ export default function SurveyView({
         </p>
       </div>
 
-      {/* ── Main Craving Input Card ── */}
+      {/* ── Unified Craving + Filters Card ── */}
       <div
         style={{
           background: 'var(--color-card-bg)',
           borderRadius: 'var(--radius-lg)',
-          padding: '18px',
+          padding: '16px',
           border: '1px solid var(--color-card-border)',
           boxShadow: 'var(--shadow-card)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '14px',
         }}
       >
         <div style={{ position: 'relative' }}>
@@ -154,16 +157,14 @@ export default function SurveyView({
         </div>
 
         {/* Quick Mood Chips */}
-        <div style={{ marginTop: '12px' }}>
+        <div>
           <div
             id="quick-moods-label"
             style={{
-              fontSize: '0.75rem',
+              fontSize: '0.8125rem',
               fontWeight: 700,
               color: 'var(--color-ink-muted)',
               marginBottom: '8px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
             }}
           >
             {t('quick_moods')}
@@ -173,12 +174,13 @@ export default function SurveyView({
             options={quickMoods}
             isSelected={(mood) => craving === mood.value}
             onSelect={(mood) => updateDraft({ craving: craving === mood.value ? '' : mood.value })}
-            containerStyle={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+            containerStyle={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}
             getChipStyle={(selected) => ({
               background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
               border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
               color: selected ? 'var(--color-accent)' : 'var(--color-ink)',
-              padding: '6px 12px',
+              minHeight: '40px',
+              padding: '8px 14px',
               borderRadius: 'var(--radius-full)',
               fontSize: '0.8125rem',
               fontWeight: 600,
@@ -188,21 +190,9 @@ export default function SurveyView({
             })}
           />
         </div>
-      </div>
 
-      {/* ── Distance & Budget Filters ── */}
-      <div
-        style={{
-          background: 'var(--color-card-bg)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '18px',
-          border: '1px solid var(--color-card-border)',
-          boxShadow: 'var(--shadow-card)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-        }}
-      >
+        <div style={{ height: '1px', background: 'var(--color-card-border)' }} />
+
         {/* Distance Selector */}
         <div>
           <div
@@ -227,7 +217,8 @@ export default function SurveyView({
             onSelect={(opt) => updateDraft({ maxDistance: opt.value })}
             containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
             getChipStyle={(selected) => ({
-              padding: '10px 8px',
+              minHeight: '44px',
+              padding: '8px 6px',
               borderRadius: 'var(--radius-md)',
               border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
               background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
@@ -265,7 +256,8 @@ export default function SurveyView({
             onSelect={(opt) => handleTogglePrice(opt.value)}
             containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
             getChipStyle={(selected) => ({
-              padding: '10px 8px',
+              minHeight: '44px',
+              padding: '8px 6px',
               borderRadius: 'var(--radius-md)',
               border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
               background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
@@ -337,7 +329,8 @@ export default function SurveyView({
             onClick={handleCreateVibeRoom}
             style={{
               flex: 1,
-              padding: '12px 14px',
+              minHeight: '44px',
+              padding: '10px 14px',
               borderRadius: 'var(--radius-full)',
               background: 'var(--color-canvas)',
               border: '1px solid var(--color-card-border)',
@@ -351,7 +344,7 @@ export default function SurveyView({
               gap: '6px',
             }}
           >
-            <Sparkles size={14} color="var(--color-accent)" aria-hidden="true" />
+            <Plus size={15} color="var(--color-accent)" aria-hidden="true" />
             {t('create_room_btn')}
           </button>
 
@@ -361,7 +354,8 @@ export default function SurveyView({
             controlsId="join-room-panel"
             onClick={() => updateDraft({ showRoomModal: !showRoomModal })}
             style={{
-              padding: '12px 16px',
+              minHeight: '44px',
+              padding: '10px 16px',
               borderRadius: 'var(--radius-full)',
               background: showRoomModal ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
               border: showRoomModal ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
@@ -415,6 +409,7 @@ export default function SurveyView({
               type="submit"
               disabled={!roomCode.trim()}
               style={{
+                minHeight: '44px',
                 padding: '10px 18px',
                 borderRadius: 'var(--radius-md)',
                 background: roomCode.trim() ? 'var(--color-ink)' : 'var(--color-ink-subtle)',

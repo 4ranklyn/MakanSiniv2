@@ -8,7 +8,6 @@ import {
   Clock,
   User,
   Compass,
-  Sparkles,
   TrendingUp,
   AlertCircle,
   RefreshCw,
@@ -255,11 +254,12 @@ export default function CommunityView({ likedRestaurants = [] }) {
     }
 
     setIsSubmitting(true);
-    let restaurantName = '';
-    const selectedRest = likedRestaurants.find((r) => r.id === selectedRestId);
-    if (selectedRest) {
-      restaurantName = selectedRest.name;
-    }
+    const taggedInput = selectedRestId.trim();
+    const selectedRest = likedRestaurants.find(
+      (r) => r.id === taggedInput || r.name.toLowerCase() === taggedInput.toLowerCase()
+    );
+    const restaurantId = selectedRest?.id;
+    const restaurantName = selectedRest ? selectedRest.name : taggedInput;
 
     try {
       const res = await authFetch(`${API_URL}/api/community/posts`, {
@@ -271,7 +271,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
         body: JSON.stringify({
           user_name: handle.startsWith('@') ? handle : `@${handle}`,
           review_text: txt,
-          restaurant_id: selectedRestId || undefined,
+          restaurant_id: restaurantId || undefined,
           restaurant_name: restaurantName || undefined,
         }),
       });
@@ -380,233 +380,172 @@ export default function CommunityView({ likedRestaurants = [] }) {
     >
       {/* ── Heading ── */}
       <div style={{ textAlign: 'center' }}>
-        <span className="text-caption" style={{ color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.75rem' }}>
-          {t('taste_timeline')}
-        </span>
-        <h2 className="text-headline" style={{ marginTop: '4px', color: 'var(--color-ink)', fontSize: '1.5rem', fontWeight: 800 }}>
+        <h2 style={{ color: 'var(--color-ink)', fontSize: '1.375rem', fontWeight: 800, margin: 0 }}>
           {t('community_feed')}
         </h2>
-        <p style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '2px' }}>
+        <p style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '4px' }}>
           {t('community_desc')}
         </p>
       </div>
 
-      {/* ── AI Insights: Tren Kuliner Lokal ── */}
+      {/* ── AI Insights: Local Flavor Trends ── */}
       <motion.div
         variants={cardVariants}
         style={{
-          position: 'relative',
-          borderRadius: 'var(--radius-lg, 16px)',
-          padding: '2px',
-          background:
-            'linear-gradient(135deg, rgba(255,175,64,0.5), rgba(255,107,107,0.4), rgba(168,85,247,0.5), rgba(59,130,246,0.4))',
-          backgroundSize: '300% 300%',
-          animation: 'shimmer-gradient 6s ease-in-out infinite',
-          overflow: 'hidden',
+          background: 'var(--color-card-bg)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--color-card-border)',
+          boxShadow: 'var(--shadow-card)',
+          padding: '16px 18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
         }}
       >
-        <div
-          style={{
-            background: 'var(--color-glass, rgba(255,255,255,0.92))',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            borderRadius: 'calc(var(--radius-lg, 16px) - 2px)',
-            padding: '18px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}
-        >
-          {/* Widget Header */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              aria-hidden="true"
-              style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '8px',
-                background: 'linear-gradient(135deg, #C43700, #B91C1C, #6D28D9)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Sparkles size={14} color="#fff" />
-            </div>
-            <div>
-              <span
-                style={{
-                  fontSize: '0.8125rem',
-                  fontWeight: 800,
-                  color: 'var(--color-ink)',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {t('ai_insights')}
-              </span>
-              <span
-                style={{
-                  fontSize: '0.6875rem',
-                  fontWeight: 600,
-                  color: 'var(--color-ink-muted)',
-                  marginLeft: '6px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('local_trends')}
-              </span>
-            </div>
+        {/* Widget Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div
+            aria-hidden="true"
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              background: 'var(--color-accent-glow)',
+              color: 'var(--color-accent)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <TrendingUp size={15} />
           </div>
+          <span
+            style={{
+              fontSize: '0.875rem',
+              fontWeight: 800,
+              color: 'var(--color-ink)',
+              letterSpacing: '-0.01em',
+            }}
+          >
+            {t('local_trends')}
+          </span>
+        </div>
 
-          {/* Content */}
-          {trendsLoading ? (
-            <StatusAlert role="status">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <span className="sr-only">{t('loading_trends')}</span>
-                <div
-                  style={{
-                    height: '12px',
-                    borderRadius: '6px',
-                    background: 'linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%)',
-                    backgroundSize: '200% 100%',
-                    animation: 'shimmer-skeleton 1.5s ease-in-out infinite',
-                    width: '100%',
-                  }}
-                />
-                <div
-                  style={{
-                    height: '12px',
-                    borderRadius: '6px',
-                    background: 'linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%)',
-                    backgroundSize: '200% 100%',
-                    animation: 'shimmer-skeleton 1.5s ease-in-out infinite',
-                    width: '75%',
-                  }}
-                />
-              </div>
-            </StatusAlert>
-          ) : trendsError || !trendsData ? (
-            <StatusAlert
-              id="trends-error-alert"
-              role="alert"
+        {/* Content */}
+        {trendsLoading ? (
+          <StatusAlert role="status">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span className="sr-only">{t('loading_trends')}</span>
+              <div
+                style={{
+                  height: '12px',
+                  borderRadius: '6px',
+                  background: 'linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%)',
+                  backgroundSize: '200% 100%',
+                  animation: 'shimmer-skeleton 1.5s ease-in-out infinite',
+                  width: '100%',
+                }}
+              />
+              <div
+                style={{
+                  height: '12px',
+                  borderRadius: '6px',
+                  background: 'linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%)',
+                  backgroundSize: '200% 100%',
+                  animation: 'shimmer-skeleton 1.5s ease-in-out infinite',
+                  width: '75%',
+                }}
+              />
+            </div>
+          </StatusAlert>
+        ) : trendsError || !trendsData ? (
+          <StatusAlert
+            id="trends-error-alert"
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertCircle size={15} color="var(--color-reject)" aria-hidden="true" style={{ flexShrink: 0 }} />
+              <p style={{ fontSize: '0.8125rem', color: 'var(--color-reject)', fontWeight: 600, margin: 0 }}>
+                {t('trends_error')}
+              </p>
+            </div>
+            <button
+              id="btn-retry-trends"
+              type="button"
+              onClick={() => fetchTrends({ lang: i18n.language })}
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                flexWrap: 'wrap',
+                gap: '5px',
+                minHeight: '36px',
+                padding: '6px 12px',
+                borderRadius: 'var(--radius-full)',
+                border: '1px solid var(--color-accent)',
+                background: '#ffffff',
+                color: 'var(--color-accent)',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={15} color="var(--color-reject)" aria-hidden="true" style={{ flexShrink: 0 }} />
-                <p style={{ fontSize: '0.8125rem', color: 'var(--color-reject)', fontWeight: 600, margin: 0 }}>
-                  {t('trends_error')}
-                </p>
+              <RefreshCw size={12} aria-hidden="true" />
+              {t('retry_btn')}
+            </button>
+          </StatusAlert>
+        ) : (
+          <>
+            <p
+              style={{
+                fontSize: '0.8125rem',
+                color: 'var(--color-ink)',
+                lineHeight: 1.5,
+                margin: 0,
+                fontWeight: 500,
+              }}
+            >
+              {trendsData.summary}
+            </p>
+
+            {/* Cohesive Tag Pills */}
+            {trendsData.tags && trendsData.tags.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
+                {trendsData.tags.map((tag, idx) => (
+                  <span
+                    key={tag + idx}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      padding: '4px 10px',
+                      borderRadius: 'var(--radius-full)',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      background: 'var(--color-canvas)',
+                      color: 'var(--color-ink)',
+                      border: '1px solid var(--color-card-border)',
+                    }}
+                  >
+                    {tag.startsWith('#') ? tag : `#${tag}`}
+                  </span>
+                ))}
               </div>
-              <button
-                id="btn-retry-trends"
-                type="button"
-                onClick={() => fetchTrends({ lang: i18n.language })}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '1px solid var(--color-accent)',
-                  background: '#ffffff',
-                  color: 'var(--color-accent)',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                <RefreshCw size={12} aria-hidden="true" />
-                {t('retry_btn')}
-              </button>
-            </StatusAlert>
-          ) : (
-            <>
-              <p
-                style={{
-                  fontSize: '0.8125rem',
-                  color: 'var(--color-ink)',
-                  lineHeight: 1.5,
-                  margin: 0,
-                  fontWeight: 500,
-                }}
-              >
-                {trendsData.summary}
-              </p>
-
-              {/* Tag Pills (AA contrast colors) */}
-              {trendsData.tags && trendsData.tags.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
-                  {trendsData.tags.map((tag, idx) => (
-                    <motion.span
-                      key={tag + idx}
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: idx * 0.1, type: 'spring', stiffness: 300, damping: 20 }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '4px 10px',
-                        borderRadius: '20px',
-                        fontSize: '0.6875rem',
-                        fontWeight: 700,
-                        letterSpacing: '0.02em',
-                        background: [
-                          'rgba(180, 83, 9, 0.1)',
-                          'rgba(109, 40, 217, 0.1)',
-                          'rgba(4, 120, 87, 0.1)',
-                          'rgba(190, 24, 93, 0.1)',
-                          'rgba(185, 28, 28, 0.1)',
-                        ][idx % 5],
-                        color: ['#92400E', '#5B21B6', '#065F46', '#9D174D', '#991B1B'][idx % 5],
-                        border:
-                          '1px solid ' +
-                          [
-                            'rgba(180, 83, 9, 0.25)',
-                            'rgba(109, 40, 217, 0.25)',
-                            'rgba(4, 120, 87, 0.25)',
-                            'rgba(190, 24, 93, 0.25)',
-                            'rgba(185, 28, 28, 0.25)',
-                          ][idx % 5],
-                      }}
-                    >
-                      <TrendingUp size={10} aria-hidden="true" />
-                      {tag.startsWith('#') ? tag : `#${tag}`}
-                    </motion.span>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </>
+        )}
       </motion.div>
-
-      <style>{`
-        @keyframes shimmer-gradient {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        @keyframes shimmer-skeleton {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-      `}</style>
 
       {/* ── Share Review Form ── */}
       <motion.div
         variants={cardVariants}
-        className="card-surface glass-card"
         style={{
-          padding: '20px',
+          padding: '18px',
           background: 'var(--color-card-bg)',
           borderRadius: 'var(--radius-lg)',
           border: '1px solid var(--color-card-border)',
@@ -644,7 +583,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
             }}
           />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
             {/* Handle Name */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
               <label
@@ -664,6 +603,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
                 style={{
                   width: '100%',
                   minWidth: 0,
+                  minHeight: '42px',
                   padding: '10px 12px',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-card-border)',
@@ -674,7 +614,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
               />
             </div>
 
-            {/* Tag Restaurant Dropdown */}
+            {/* Tag Restaurant Input with Suggestions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
               <label
                 htmlFor="community-restaurant-select"
@@ -682,29 +622,33 @@ export default function CommunityView({ likedRestaurants = [] }) {
               >
                 {t('tag_location')}
               </label>
-              <select
+              <input
                 id="community-restaurant-select"
+                type="text"
+                list="community-restaurant-options"
                 value={selectedRestId}
                 onChange={(e) => setSelectedRestId(e.target.value)}
+                placeholder={t('select_place')}
+                maxLength={80}
                 style={{
                   width: '100%',
                   minWidth: 0,
+                  minHeight: '42px',
                   padding: '10px 12px',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-card-border)',
                   background: 'var(--color-canvas)',
                   color: 'var(--color-ink)',
                   fontSize: '0.8125rem',
-                  height: '38px',
                 }}
-              >
-                <option value="">{t('select_place')}</option>
-                {likedRestaurants.map((rest) => (
-                  <option key={rest.id} value={rest.id}>
-                    {rest.name}
-                  </option>
-                ))}
-              </select>
+              />
+              {likedRestaurants.length > 0 && (
+                <datalist id="community-restaurant-options">
+                  {likedRestaurants.map((rest) => (
+                    <option key={rest.id} value={rest.name} />
+                  ))}
+                </datalist>
+              )}
             </div>
           </div>
 
@@ -717,11 +661,11 @@ export default function CommunityView({ likedRestaurants = [] }) {
 
           <motion.button
             type="submit"
-            className="btn-primary"
             disabled={isSubmitting || reviewText.trim() === '' || userName.trim() === ''}
             whileTap={{ scale: 0.98 }}
             style={{
-              padding: '12px 18px',
+              minHeight: '44px',
+              padding: '10px 18px',
               fontSize: '0.875rem',
               borderRadius: 'var(--radius-md)',
               alignSelf: 'flex-end',
@@ -803,7 +747,6 @@ export default function CommunityView({ likedRestaurants = [] }) {
           </StatusAlert>
         ) : posts.length === 0 ? (
           <div
-            className="card-surface"
             style={{
               padding: '40px 20px',
               textAlign: 'center',
@@ -836,7 +779,6 @@ export default function CommunityView({ likedRestaurants = [] }) {
                 <motion.article
                   key={post.id}
                   variants={cardVariants}
-                  className="card-surface"
                   style={{
                     background: 'var(--color-card-bg)',
                     border: '1px solid var(--color-card-border)',
@@ -900,8 +842,8 @@ export default function CommunityView({ likedRestaurants = [] }) {
                         href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(post.restaurantName)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="chip-toggle"
                         style={{
+                          minHeight: '36px',
                           padding: '6px 12px',
                           fontSize: '0.75rem',
                           borderRadius: 'var(--radius-full)',
@@ -941,7 +883,8 @@ export default function CommunityView({ likedRestaurants = [] }) {
                         display: 'flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '4px 8px',
+                        minHeight: '40px',
+                        padding: '8px 10px',
                         borderRadius: 'var(--radius-sm)',
                         background: isDiscussionOpen ? 'var(--color-accent-glow)' : 'transparent',
                         transition: 'all 0.2s',
@@ -1122,12 +1065,13 @@ export default function CommunityView({ likedRestaurants = [] }) {
                                 maxLength={20}
                                 style={{
                                   flex: 1,
-                                  padding: '6px 10px',
+                                  minHeight: '40px',
+                                  padding: '8px 10px',
                                   borderRadius: 'var(--radius-sm)',
                                   border: '1px solid var(--color-card-border)',
                                   background: '#fff',
                                   color: 'var(--color-ink)',
-                                  fontSize: '0.75rem',
+                                  fontSize: '0.8125rem',
                                 }}
                               />
                               <motion.button
@@ -1137,7 +1081,8 @@ export default function CommunityView({ likedRestaurants = [] }) {
                                 }
                                 whileTap={{ scale: 0.95 }}
                                 style={{
-                                  padding: '6px 16px',
+                                  minHeight: '40px',
+                                  padding: '8px 16px',
                                   border: 'none',
                                   borderRadius: 'var(--radius-sm)',
                                   background: 'var(--color-accent)',
