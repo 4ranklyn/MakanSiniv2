@@ -7,6 +7,7 @@ import LiveRegion from './components/ui/LiveRegion';
 import StatusAlert from './components/ui/StatusAlert';
 import { DEFAULT_LOCATION } from './utils/haversine';
 import { createSessionId, trackEvent } from './utils/telemetry';
+import { authFetch, getSessionToken } from './utils/session';
 import { usePWA } from './hooks/usePWA';
 import { useVibeRoomPolling } from './hooks/useVibeRoomPolling';
 import { Compass, MessageSquare, AlertCircle, X, Download, WifiOff } from 'lucide-react';
@@ -163,7 +164,21 @@ export default function App() {
   const [showIosHint, setShowIosHint] = useState(false);
 
   /* ── Global State ── */
-  const [token] = useState(() => localStorage.getItem('makansini_token') || 'mock_token');
+  const [token, setToken] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getSessionToken()
+      .then((tok) => {
+        if (active) setToken(tok);
+      })
+      .catch((err) => {
+        console.warn('Session bootstrap failed:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [appState, setAppState] = useState('SURVEY');
   const [currentTab, setCurrentTab] = useState('discover'); // 'discover' | 'community'
   const [, setUserFilters] = useState({
@@ -267,9 +282,8 @@ export default function App() {
             'Content-Type': 'application/json',
             'Accept-Language': i18n.language,
           };
-          if (token) headers['Authorization'] = `Bearer ${token}`;
 
-          const response = await fetch(`${API_URL}/api/recommendations`, {
+          const response = await authFetch(`${API_URL}/api/recommendations`, {
             method: 'POST',
             headers,
             body: JSON.stringify({
@@ -302,7 +316,7 @@ export default function App() {
 
       getUserLocation().then(({ lat, lng }) => proceed(lat, lng));
     },
-    [token, i18n.language, t]
+    [i18n.language, t]
   );
 
   /* ── Create Vibe Room ── */
@@ -324,11 +338,10 @@ export default function App() {
         const { lat, lng } = await getUserLocation();
         setUserLocation({ lat, lng });
 
-        const response = await fetch(`${API_URL}/api/rooms/create`, {
+        const response = await authFetch(`${API_URL}/api/rooms/create`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
             'Accept-Language': i18n.language,
           },
           body: JSON.stringify({
@@ -357,7 +370,7 @@ export default function App() {
         setIsLoading(false);
       }
     },
-    [token, i18n.language, t]
+    [i18n.language, t]
   );
 
   /* ── Join Vibe Room ── */
@@ -371,11 +384,10 @@ export default function App() {
       setArenaAccepted([]);
       setArenaPasses([]);
       try {
-        const response = await fetch(`${API_URL}/api/rooms/join`, {
+        const response = await authFetch(`${API_URL}/api/rooms/join`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
             'Accept-Language': i18n.language,
           },
           body: JSON.stringify({ room_id: roomCode }),
@@ -402,7 +414,7 @@ export default function App() {
         setIsLoading(false);
       }
     },
-    [token, i18n.language, t]
+    [i18n.language, t]
   );
 
   /* ── Arena → Verdict ── */

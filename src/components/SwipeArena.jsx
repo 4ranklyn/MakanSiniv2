@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL as API_URL } from '../config/api';
 import { trackEvent } from '../utils/telemetry';
+import { authFetch } from '../utils/session';
 import LiveRegion from './ui/LiveRegion';
 import ProgressBar from './ui/ProgressBar';
 
@@ -310,7 +311,7 @@ function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
 
 export default function SwipeArena({
   locations = [],
-  token,
+  token: _token,
   roomId,
   memberCount = 1,
   roomMatch = null,
@@ -455,11 +456,10 @@ export default function SwipeArena({
       // Record to server history asynchronously
       let matchedNow = false;
       try {
-        fetch(`${API_URL}/api/history/swipe`, {
+        authFetch(`${API_URL}/api/history/swipe`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
             restaurant_id: currentLoc.id,
@@ -470,11 +470,10 @@ export default function SwipeArena({
 
         // If in Vibe Room, record room swipe
         if (roomId) {
-          const roomRes = await fetch(`${API_URL}/api/rooms/swipe`, {
+          const roomRes = await authFetch(`${API_URL}/api/rooms/swipe`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
             body: JSON.stringify({
               room_id: roomId,
@@ -510,7 +509,6 @@ export default function SwipeArena({
       roomId,
       sessionId,
       sessionStartMs,
-      token,
       onProgressChange,
       onRoomMatch,
       onComplete,

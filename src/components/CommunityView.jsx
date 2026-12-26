@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { API_BASE_URL as API_URL } from '../config/api';
+import { authFetch } from '../utils/session';
 import DisclosureButton from './ui/DisclosureButton';
 import StatusAlert from './ui/StatusAlert';
 
@@ -261,7 +262,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
     }
 
     try {
-      const res = await fetch(`${API_URL}/api/community/posts`, {
+      const res = await authFetch(`${API_URL}/api/community/posts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -306,7 +307,7 @@ export default function CommunityView({ likedRestaurants = [] }) {
 
     setSubmittingComments((prev) => ({ ...prev, [postId]: true }));
     try {
-      const res = await fetch(`${API_URL}/api/community/posts/${postId}/comments`, {
+      const res = await authFetch(`${API_URL}/api/community/posts/${postId}/comments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
