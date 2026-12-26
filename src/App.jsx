@@ -1,25 +1,29 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL as API_URL } from './config/api';
 import SurveyView from './components/SurveyView';
-import SwipeArena from './components/SwipeArena';
-import ResultView from './components/ResultView';
+import LiveRegion from './components/ui/LiveRegion';
+import StatusAlert from './components/ui/StatusAlert';
 import { DEFAULT_LOCATION } from './utils/haversine';
 import { createSessionId, trackEvent } from './utils/telemetry';
 import { authFetch, getSessionToken } from './utils/session';
-import CommunityView from './components/CommunityView';
 import { usePWA } from './hooks/usePWA';
+import { useVibeRoomPolling } from './hooks/useVibeRoomPolling';
 import { Compass, MessageSquare, AlertCircle, X, Download, WifiOff } from 'lucide-react';
 
-/**
- * MakanSini — The Hunger Protocol
- *
- * State Machine:
- *   SURVEY  → user sets filters, clicks "Generate Options"
- *   ARENA   → user swipes through 10 cards
- *   VERDICT → top matches displayed (or Desperation Protocol)
- */
+const SwipeArena = lazy(() => import('./components/SwipeArena'));
+const ResultView = lazy(() => import('./components/ResultView'));
+const CommunityView = lazy(() => import('./components/CommunityView'));
+
+const INITIAL_SURVEY_DRAFT = {
+  craving: '',
+  maxDistance: 5.0,
+  priceLevels: [1, 2],
+  roomCode: '',
+  showRoomModal: false,
+  joinError: null,
+};
 
 /* ── Page transition variants ── */
 const pageVariants = {
@@ -132,6 +136,28 @@ function getUserLocation() {
   });
 }
 
+function ViewLoadingFallback({ label }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '48px 20px',
+        color: 'var(--color-ink-muted)',
+        fontSize: '0.875rem',
+        fontWeight: 600,
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const { isOnline, canInstall, isIosInstallHint, promptInstall, dismissInstall } = usePWA();
@@ -164,15 +190,70 @@ export default function App() {
   const [locations, setLocations] = useState([]);
   const [errorMessage, setErrorMessage] = useState(null);
 
+  /* ── Lifted Survey & Swipe Arena Session State (preserved across tabs) ── */
+  const [surveyDraft, setSurveyDraft] = useState(INITIAL_SURVEY_DRAFT);
+  const [arenaIndex, setArenaIndex] = useState(0);
+  const [arenaAccepted, setArenaAccepted] = useState([]);
+  const [arenaPasses, setArenaPasses] = useState([]);
+
   /* ── Vibe Room & Telemetry Session State ── */
   const [currentRoomId, setCurrentRoomId] = useState(null);
-  const [, setRoomMatch] = useState(null);
+  const [roomMatch, setRoomMatch] = useState(null);
   const [sessionId, setSessionId] = useState(() => createSessionId());
   const [sessionStartMs, setSessionStartMs] = useState(null);
   const [sessionSwipeCount, setSessionSwipeCount] = useState(0);
 
   const [acceptedLocations, setAcceptedLocations] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+
+  /* ── Sync <html lang="..."> with active i18n language ── */
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = i18n.language || 'id';
+    }
+  }, [i18n.language]);
+
+  const handleSurveyDraftChange = useCallback((patchOrUpdater) => {
+    setSurveyDraft((prev) =>
+      typeof patchOrUpdater === 'function'
+        ? patchOrUpdater(prev)
+        : { ...prev, ...patchOrUpdater }
+    );
+  }, []);
+
+  /* ── Room Match Handler ── */
+  const handleRoomMatch = useCallback(
+    (restaurant) => {
+      setRoomMatch(restaurant);
+      if (restaurant?.name) {
+        setLiveAnnouncement(t('consensus_announced', { name: restaurant.name }));
+      }
+      trackEvent({
+        session_id: sessionId,
+        type: 'room_match',
+        mode: 'room',
+        restaurant_id: restaurant?.id,
+        restaurant_name: restaurant?.name,
+        elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
+      });
+    },
+    [sessionId, sessionStartMs, t]
+  );
+
+  /* ── Background Vibe Room Polling (persists across tabs & deck completion) ── */
+  const { memberCount: roomMemberCount } = useVibeRoomPolling({
+    roomId: currentRoomId,
+    token,
+    isMatched: Boolean(roomMatch),
+    onMatch: handleRoomMatch,
+  });
+
+  const handleArenaProgressChange = useCallback(({ nextIndex, nextAccepted, passedLocation }) => {
+    if (typeof nextIndex === 'number') setArenaIndex(nextIndex);
+    if (Array.isArray(nextAccepted)) setArenaAccepted(nextAccepted);
+    if (passedLocation) setArenaPasses((prev) => [...prev, passedLocation]);
+  }, []);
 
   /* ── Phase 1 → 2 transition (Solo Mode) ── */
   const handleSurveyComplete = useCallback(
@@ -185,8 +266,13 @@ export default function App() {
       trackEvent({ session_id: nextSessionId, type: 'craving_submit', mode: 'solo' });
 
       setIsLoading(true);
+      setLiveAnnouncement(t('loading_title'));
       setErrorMessage(null);
       setCurrentRoomId(null);
+      setRoomMatch(null);
+      setArenaIndex(0);
+      setArenaAccepted([]);
+      setArenaPasses([]);
       setUserFilters((prev) => ({ ...prev, mood: craving }));
 
       const proceed = async (lat, lng) => {
@@ -243,7 +329,11 @@ export default function App() {
       trackEvent({ session_id: nextSessionId, type: 'craving_submit', mode: 'room' });
 
       setIsLoading(true);
+      setLiveAnnouncement(t('loading_title'));
       setErrorMessage(null);
+      setArenaIndex(0);
+      setArenaAccepted([]);
+      setArenaPasses([]);
       try {
         const { lat, lng } = await getUserLocation();
         setUserLocation({ lat, lng });
@@ -287,7 +377,12 @@ export default function App() {
   const handleJoinRoom = useCallback(
     async (roomCode) => {
       setIsLoading(true);
+      setLiveAnnouncement(t('loading_title'));
       setErrorMessage(null);
+      setSurveyDraft((prev) => ({ ...prev, joinError: null }));
+      setArenaIndex(0);
+      setArenaAccepted([]);
+      setArenaPasses([]);
       try {
         const response = await authFetch(`${API_URL}/api/rooms/join`, {
           method: 'POST',
@@ -312,7 +407,9 @@ export default function App() {
         setAppState('ARENA');
       } catch (err) {
         console.error('Error joining room:', err);
-        setErrorMessage(t('error_joining_room', { message: err.message }));
+        const msg = t('error_joining_room', { message: err.message });
+        setErrorMessage(msg);
+        setSurveyDraft((prev) => ({ ...prev, joinError: msg }));
       } finally {
         setIsLoading(false);
       }
@@ -320,69 +417,62 @@ export default function App() {
     [i18n.language, t]
   );
 
-  /* ── Room Match Handler ── */
-  const handleRoomMatch = useCallback((restaurant) => {
-    setRoomMatch(restaurant);
-    trackEvent({
-      session_id: sessionId,
-      type: 'room_match',
-      mode: 'room',
-      restaurant_id: restaurant?.id,
-      restaurant_name: restaurant?.name,
-      elapsed_ms: sessionStartMs ? Date.now() - sessionStartMs : undefined,
-    });
-  }, [sessionId, sessionStartMs]);
-
   /* ── Arena → Verdict ── */
-  const handleArenaComplete = useCallback((accepted, swipeTotal = 0) => {
-    const mode = currentRoomId ? 'room' : 'solo';
-    const elapsedMs = sessionStartMs ? Date.now() - sessionStartMs : undefined;
-    setSessionSwipeCount(swipeTotal);
+  const handleArenaComplete = useCallback(
+    (accepted, swipeTotal = 0) => {
+      const mode = currentRoomId ? 'room' : 'solo';
+      const elapsedMs = sessionStartMs ? Date.now() - sessionStartMs : undefined;
+      setSessionSwipeCount(swipeTotal);
 
-    if (accepted.length === 0) {
+      if (accepted.length === 0) {
+        trackEvent({
+          session_id: sessionId,
+          type: 'desperation_trigger',
+          mode,
+          swipe_count: swipeTotal,
+          elapsed_ms: elapsedMs,
+        });
+      }
+
+      let finalized = [...accepted];
+      if (finalized.length < 3) {
+        const acceptedIds = new Set(finalized.map((loc) => loc.id));
+        const remaining = locations.filter((loc) => !acceptedIds.has(loc.id));
+        remaining.sort((a, b) => b.rating - a.rating);
+        for (const loc of remaining) {
+          if (finalized.length >= 3) break;
+          finalized.push(loc);
+        }
+      }
+      finalized = finalized.slice(0, 3);
       trackEvent({
         session_id: sessionId,
-        type: 'desperation_trigger',
+        type: 'verdict_shown',
         mode,
+        liked_count: accepted.length,
         swipe_count: swipeTotal,
         elapsed_ms: elapsedMs,
       });
-    }
-
-    let finalized = [...accepted];
-    if (finalized.length < 3) {
-      const acceptedIds = new Set(finalized.map((loc) => loc.id));
-      const remaining = locations.filter((loc) => !acceptedIds.has(loc.id));
-      // Sort remaining by rating descending
-      remaining.sort((a, b) => b.rating - a.rating);
-      for (const loc of remaining) {
-        if (finalized.length >= 3) break;
-        finalized.push(loc);
-      }
-    }
-    // Limit to exactly 3
-    finalized = finalized.slice(0, 3);
-    trackEvent({
-      session_id: sessionId,
-      type: 'verdict_shown',
-      mode,
-      liked_count: accepted.length,
-      swipe_count: swipeTotal,
-      elapsed_ms: elapsedMs,
-    });
-    setAcceptedLocations(finalized);
-    setAppState('VERDICT');
-  }, [locations, currentRoomId, sessionId, sessionStartMs]);
+      setAcceptedLocations(finalized);
+      setAppState('VERDICT');
+    },
+    [locations, currentRoomId, sessionId, sessionStartMs]
+  );
 
   /* ── Restart Protocol ── */
   const handleRestart = useCallback(() => {
     setAppState('SURVEY');
+    setSurveyDraft(INITIAL_SURVEY_DRAFT);
     setUserFilters({ budget: null, distance: null, mood: null });
     setUserLocation({ lat: null, lng: null });
     setLocations([]);
     setAcceptedLocations([]);
+    setArenaIndex(0);
+    setArenaAccepted([]);
+    setArenaPasses([]);
     setCurrentRoomId(null);
     setRoomMatch(null);
+    setErrorMessage(null);
   }, []);
 
   const handleLanguageToggle = () => {
@@ -393,19 +483,23 @@ export default function App() {
 
   return (
     <div className="page-container">
+      {/* Persistent polite live region outside AnimatePresence */}
+      <LiveRegion id="app-live-status" message={liveAnnouncement} politeness="polite" />
+
       {/* ── Brand Header ── */}
-      <header 
-        style={{ 
-          display: 'flex', 
-          justifyContent: 'center', 
-          alignItems: 'center', 
+      <header
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
           padding: '16px 20px 8px',
-          position: 'relative'
+          position: 'relative',
         }}
       >
         {(canInstall || isIosInstallHint) && (
           <div style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
             <button
+              type="button"
               onClick={() => (canInstall ? promptInstall() : setShowIosHint((v) => !v))}
               style={{
                 background: 'var(--color-accent)',
@@ -423,7 +517,7 @@ export default function App() {
               }}
               aria-label={t('install_app')}
             >
-              <Download size={13} />
+              <Download size={13} aria-hidden="true" />
               {t('install_app')}
             </button>
           </div>
@@ -445,28 +539,32 @@ export default function App() {
                 margin: 0,
               }}
             >
-              🍜 Makan<span style={{ color: 'var(--color-accent)' }}>Sini</span>
+              <span aria-hidden="true">🍜 </span>Makan<span style={{ color: 'var(--color-accent)' }}>Sini</span>
             </h1>
             <p
               style={{
-                fontSize: '0.625rem',
+                fontSize: '0.6875rem',
                 fontWeight: 600,
-                letterSpacing: '0.1em',
+                letterSpacing: '0.06em',
                 textTransform: 'uppercase',
                 color: 'var(--color-ink-muted)',
                 marginTop: '1px',
-                marginBottom: 0
+                marginBottom: 0,
               }}
             >
-              The Hunger Protocol
+              {t('app_tagline')}
             </p>
           </motion.div>
         </div>
 
-        {/* ── Elegant Language Toggle ── */}
+        {/* ── Accessible Language Toggle ── */}
         <div style={{ position: 'absolute', right: '20px', top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
           <button
+            id="btn-language-toggle"
+            type="button"
             onClick={handleLanguageToggle}
+            aria-label={t('switch_language')}
+            aria-pressed={i18n.language === 'en'}
             style={{
               background: 'var(--color-glass)',
               border: '1px solid var(--color-glass-border)',
@@ -482,38 +580,37 @@ export default function App() {
               boxShadow: 'var(--shadow-elevated)',
             }}
           >
-            {i18n.language === 'id' ? '🇮🇩 ID | 🇬🇧 EN' : '🇬🇧 EN | 🇮🇩 ID'}
+            <span aria-hidden="true">
+              {i18n.language === 'id' ? '🇮🇩 ID | 🇬🇧 EN' : '🇬🇧 EN | 🇮🇩 ID'}
+            </span>
           </button>
         </div>
       </header>
 
       {/* ── Offline Status Banner ── */}
-      <AnimatePresence>
-        {!isOnline && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            exit={{ opacity: 0, y: -10, height: 0 }}
-            role="status"
-            style={{
-              margin: '0 20px 10px',
-              padding: '10px 14px',
-              borderRadius: '12px',
-              background: 'rgba(30, 27, 24, 0.92)',
-              color: '#FAF7F2',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              zIndex: 20,
-            }}
-          >
-            <WifiOff size={16} style={{ flexShrink: 0, color: '#FF4D00' }} />
+      <StatusAlert
+        role="status"
+        style={{
+          margin: '0 20px 10px',
+          padding: '10px 14px',
+          borderRadius: '12px',
+          background: 'rgba(30, 27, 24, 0.92)',
+          color: '#FAF7F2',
+          fontSize: '0.8rem',
+          fontWeight: 600,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          zIndex: 20,
+        }}
+      >
+        {!isOnline ? (
+          <>
+            <WifiOff size={16} aria-hidden="true" style={{ flexShrink: 0, color: '#FDBA74' }} />
             <span>{t('offline_banner')}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </>
+        ) : null}
+      </StatusAlert>
 
       {/* ── iOS Safari Add-to-Home-Screen Hint ── */}
       <AnimatePresence>
@@ -541,6 +638,7 @@ export default function App() {
           >
             <span>{t('install_ios_hint')}</span>
             <button
+              type="button"
               onClick={() => {
                 setShowIosHint(false);
                 dismissInstall();
@@ -554,62 +652,69 @@ export default function App() {
                 display: 'flex',
                 alignItems: 'center',
               }}
-              aria-label="Dismiss install hint"
+              aria-label={t('dismiss_install_hint')}
             >
-              <X size={16} />
+              <X size={16} aria-hidden="true" />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ── Accessible Error Notification Banner ── */}
-      <AnimatePresence>
-        {errorMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            exit={{ opacity: 0, y: -10, height: 0 }}
-            style={{
-              margin: '0 20px 12px',
-              padding: '12px 16px',
-              borderRadius: '12px',
-              background: 'rgba(239, 68, 68, 0.12)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#dc2626',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              zIndex: 20,
-            }}
-          >
+      {/* ── Persistent Accessible Error Notification Banner ── */}
+      <StatusAlert
+        id="app-error-alert"
+        role="alert"
+        style={{
+          margin: '0 20px 12px',
+          padding: '12px 16px',
+          borderRadius: '12px',
+          background: 'rgba(200, 30, 30, 0.1)',
+          border: '1px solid rgba(200, 30, 30, 0.3)',
+          color: '#991B1B',
+          fontSize: '0.875rem',
+          fontWeight: 600,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          zIndex: 20,
+        }}
+      >
+        {errorMessage ? (
+          <>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
               <span>{errorMessage}</span>
             </div>
             <button
+              type="button"
               onClick={() => setErrorMessage(null)}
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#dc2626',
+                color: '#991B1B',
                 cursor: 'pointer',
                 padding: '2px',
                 display: 'flex',
                 alignItems: 'center',
               }}
-              aria-label="Dismiss error"
+              aria-label={t('dismiss_error')}
             >
-              <X size={16} />
+              <X size={16} aria-hidden="true" />
             </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </>
+        ) : null}
+      </StatusAlert>
 
       {/* ── Phase Router ── */}
-      <main style={{ flex: 1, display: 'flex', zIndex: 1, flexDirection: 'column' }}>
+      <main
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          paddingBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
+        }}
+      >
         <AnimatePresence mode="wait">
           {currentTab === 'community' ? (
             <motion.div
@@ -620,11 +725,15 @@ export default function App() {
               exit="exit"
               style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
             >
-              <CommunityView likedRestaurants={locations} />
+              <Suspense fallback={<ViewLoadingFallback label={t('loading_view')} />}>
+                <CommunityView likedRestaurants={locations} />
+              </Suspense>
             </motion.div>
           ) : isLoading ? (
             <motion.div
               key="loading"
+              role="status"
+              aria-live="polite"
               variants={pageVariants}
               initial="initial"
               animate="animate"
@@ -639,24 +748,25 @@ export default function App() {
                 padding: '40px 20px',
               }}
             >
-              <div 
-                style={{ 
-                  position: 'relative', 
-                  width: '64px', 
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'relative',
+                  width: '64px',
                   height: '64px',
-                  marginBottom: '16px'
+                  marginBottom: '16px',
                 }}
               >
-                <div 
-                  style={{ 
+                <div
+                  style={{
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '50%',
                     border: '4px solid var(--color-accent-glow)',
                   }}
                 />
-                <motion.div 
-                  style={{ 
+                <motion.div
+                  style={{
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '50%',
@@ -664,17 +774,17 @@ export default function App() {
                     borderTopColor: 'transparent',
                   }}
                   animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                  transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
                 />
               </div>
-              <motion.h3
+              <motion.h2
                 className="text-title"
-                style={{ color: 'var(--color-ink)', marginTop: '8px' }}
-                animate={{ opacity: [0.5, 1, 0.5] }}
+                style={{ color: 'var(--color-ink)', marginTop: '8px', fontSize: '1.125rem' }}
+                animate={{ opacity: [0.6, 1, 0.6] }}
                 transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
               >
                 {t('loading_title')}
-              </motion.h3>
+              </motion.h2>
               <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-muted)', marginTop: '4px' }}>
                 {t('loading_desc')}
               </p>
@@ -689,6 +799,8 @@ export default function App() {
               style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
             >
               <SurveyView
+                draft={surveyDraft}
+                onDraftChange={handleSurveyDraftChange}
                 onSurveyComplete={handleSurveyComplete}
                 onCreateRoom={handleCreateRoom}
                 onJoinRoom={handleJoinRoom}
@@ -703,15 +815,24 @@ export default function App() {
               exit="exit"
               style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
             >
-              <SwipeArena
-                locations={locations}
-                token={token}
-                roomId={currentRoomId}
-                sessionId={sessionId}
-                sessionStartMs={sessionStartMs}
-                onComplete={handleArenaComplete}
-                onRoomMatch={handleRoomMatch}
-              />
+              <Suspense fallback={<ViewLoadingFallback label={t('loading_view')} />}>
+                <SwipeArena
+                  locations={locations}
+                  token={token}
+                  roomId={currentRoomId}
+                  memberCount={roomMemberCount}
+                  roomMatch={roomMatch}
+                  currentIndex={arenaIndex}
+                  acceptedLocations={arenaAccepted}
+                  passedLocations={arenaPasses}
+                  sessionId={sessionId}
+                  sessionStartMs={sessionStartMs}
+                  onProgressChange={handleArenaProgressChange}
+                  onComplete={handleArenaComplete}
+                  onRoomMatch={handleRoomMatch}
+                  onRestart={handleRestart}
+                />
+              </Suspense>
             </motion.div>
           ) : appState === 'VERDICT' ? (
             <motion.div
@@ -722,21 +843,24 @@ export default function App() {
               exit="exit"
               style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
             >
-              <ResultView
-                acceptedLocations={acceptedLocations}
-                sessionId={sessionId}
-                sessionStartMs={sessionStartMs}
-                swipeCount={sessionSwipeCount}
-                mode={currentRoomId ? 'room' : 'solo'}
-                onRestart={handleRestart}
-              />
+              <Suspense fallback={<ViewLoadingFallback label={t('loading_view')} />}>
+                <ResultView
+                  acceptedLocations={acceptedLocations}
+                  sessionId={sessionId}
+                  sessionStartMs={sessionStartMs}
+                  swipeCount={sessionSwipeCount}
+                  mode={currentRoomId ? 'room' : 'solo'}
+                  onRestart={handleRestart}
+                />
+              </Suspense>
             </motion.div>
           ) : null}
         </AnimatePresence>
       </main>
 
       {/* ── Floating Navigation Tab Bar ── */}
-      <div
+      <nav
+        aria-label={t('primary_navigation')}
         style={{
           position: 'fixed',
           bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
@@ -763,11 +887,16 @@ export default function App() {
         ].map((tab) => {
           const isActive = currentTab === tab.id;
           const Icon = tab.icon;
+          const showMatchDot = tab.id === 'discover' && Boolean(roomMatch) && !isActive;
           return (
             <button
               key={tab.id}
+              id={`tab-${tab.id}`}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => setCurrentTab(tab.id)}
               style={{
+                position: 'relative',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -776,19 +905,32 @@ export default function App() {
                 borderRadius: '20px',
                 border: 'none',
                 background: isActive ? 'var(--color-accent)' : 'transparent',
-                color: isActive ? '#fff' : 'var(--color-ink-muted)',
+                color: isActive ? '#ffffff' : 'var(--color-ink-muted)',
                 cursor: 'pointer',
                 transition: 'all 0.25s var(--ease-spring)',
                 fontWeight: 700,
                 fontSize: '0.875rem',
               }}
             >
-              <Icon size={18} />
-              {tab.label}
+              <Icon size={18} aria-hidden="true" />
+              <span>{tab.label}</span>
+              {showMatchDot && (
+                <span
+                  aria-label={t('room_match_ready')}
+                  title={t('room_match_ready')}
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    background: 'var(--color-accept)',
+                    display: 'inline-block',
+                  }}
+                />
+              )}
             </button>
           );
         })}
-      </div>
+      </nav>
     </div>
   );
 }
