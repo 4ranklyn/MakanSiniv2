@@ -1483,8 +1483,25 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, host: HOST },
+      server: { middlewareMode: true, host: HOST, hmr: false, ws: false },
       appType: 'spa',
+    });
+    // Vite 8 still calls transport.connect() inside /@vite/client even with ws: false,
+    // triggering unhandled WebSocket rejections behind proxies without HMR WebSockets.
+    app.get('/@vite/client', async (req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) return next();
+        const patched = result.code.replace(
+          'transport.connect(createHMRHandler(handleMessage));',
+          '/* HMR WebSocket disabled */'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        return res.send(patched);
+      } catch (err) {
+        return next(err);
+      }
     });
     app.use(vite.middlewares);
   }
