@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node server.js",
     "lint": "eslint .",
-    "test": "node tests/haversine.test.js && node tests/pwa.test.js && node tests/telemetry.test.js"
+    "test": "node tests/haversine.test.js && node tests/pwa.test.js && node tests/telemetry.test.js && node tests/frontend-ux-a11y.test.js"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",

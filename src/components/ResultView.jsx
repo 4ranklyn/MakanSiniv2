@@ -3,6 +3,14 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, RotateCcw, Share2, Star, Navigation, DollarSign, MapPin, Check } from 'lucide-react';
 import { trackEvent } from '../utils/telemetry';
+import LiveRegion from './ui/LiveRegion';
+
+function localizeCategory(category, t) {
+  if (category === 'Heavy Meal') return t('category_heavy_meal');
+  if (category === 'Caffeine') return t('category_caffeine');
+  if (category === 'Vibe / Snack') return t('category_snack');
+  return category || t('category_culinary');
+}
 
 export default function ResultView({
   acceptedLocations = [],
@@ -16,9 +24,9 @@ export default function ResultView({
   const [copied, setCopied] = useState(false);
 
   const getRankBadge = (index) => {
-    if (index === 0) return { label: t('rank_1'), bg: '#FEF3C7', color: '#D97706', border: '#F59E0B' };
-    if (index === 1) return { label: t('rank_2'), bg: '#F3F4F6', color: '#4B5563', border: '#9CA3AF' };
-    return { label: t('rank_3'), bg: '#FFEDD5', color: '#C2410C', border: '#FB923C' };
+    if (index === 0) return { label: t('rank_1'), bg: '#FEF3C7', color: '#92400E', border: '#F59E0B' };
+    if (index === 1) return { label: t('rank_2'), bg: '#F3F4F6', color: '#374151', border: '#9CA3AF' };
+    return { label: t('rank_3'), bg: '#FFEDD5', color: '#9A3412', border: '#FB923C' };
   };
 
   const handleShare = async () => {
@@ -31,8 +39,8 @@ export default function ResultView({
     });
     const text = acceptedLocations.map((loc, i) => `${i + 1}. ${loc.name} (${loc.rating}⭐)`).join('\n');
     const shareData = {
-      title: 'MakanSini Food Verdict',
-      text: `Rekomendasi makanan kami hari ini:\n${text}\n\nDitemukan via MakanSini — The Hunger Protocol 🍜`,
+      title: t('share_title'),
+      text: `${t('share_text_header')}\n${text}\n\n${t('share_text_footer')}`,
       url: window.location.href,
     };
 
@@ -50,7 +58,9 @@ export default function ResultView({
   };
 
   return (
-    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ padding: '16px 20px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <LiveRegion message={copied ? t('copied') : ''} politeness="polite" />
+
       {/* ── Headline ── */}
       <div style={{ textAlign: 'center', margin: '8px 0 4px' }}>
         <h2
@@ -82,7 +92,7 @@ export default function ResultView({
             }}
           >
             <p style={{ color: 'var(--color-ink-muted)', fontSize: '0.9375rem' }}>
-              Tidak ada pilihan yang cocok. Coba ubah kata kunci atau perluas jarak pencarian!
+              {t('no_verdict_matches')}
             </p>
           </div>
         ) : (
@@ -135,7 +145,7 @@ export default function ResultView({
                       fontWeight: 600,
                     }}
                   >
-                    {loc.category || 'Kuliner'}
+                    {localizeCategory(loc.category, t)}
                   </span>
                 </div>
 
@@ -163,14 +173,14 @@ export default function ResultView({
                       alignItems: 'center',
                       gap: '4px',
                       background: '#FEF3C7',
-                      color: '#D97706',
+                      color: '#92400E',
                       padding: '4px 8px',
                       borderRadius: 'var(--radius-md)',
                       fontSize: '0.8125rem',
                       fontWeight: 700,
                     }}
                   >
-                    <Star size={14} fill="#D97706" />
+                    <Star size={14} fill="#92400E" aria-hidden="true" />
                     {loc.rating ? loc.rating.toFixed(1) : '4.5'}
                   </div>
 
@@ -189,7 +199,7 @@ export default function ResultView({
                       border: '1px solid var(--color-card-border)',
                     }}
                   >
-                    <Navigation size={12} color="var(--color-accent)" />
+                    <Navigation size={12} color="var(--color-accent)" aria-hidden="true" />
                     {typeof loc.distanceKm === 'number' ? `${loc.distanceKm.toFixed(1)} km` : loc.distance}
                   </div>
 
@@ -208,15 +218,19 @@ export default function ResultView({
                       border: '1px solid var(--color-card-border)',
                     }}
                   >
-                    <DollarSign size={12} color="var(--color-accent)" />
-                    {loc.budget === 'HIGH' ? 'Mewah' : loc.budget === 'LOW' ? 'Hemat' : 'Standar'}
+                    <DollarSign size={12} color="var(--color-accent)" aria-hidden="true" />
+                    {loc.budget === 'HIGH'
+                      ? t('budget_high_short')
+                      : loc.budget === 'LOW'
+                        ? t('budget_low_short')
+                        : t('budget_med_short')}
                   </div>
                 </div>
 
                 {/* Address */}
                 {loc.address && (
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                    <MapPin size={14} color="var(--color-ink-muted)" style={{ marginTop: '2px', flexShrink: 0 }} />
+                    <MapPin size={14} color="var(--color-ink-muted)" aria-hidden="true" style={{ marginTop: '2px', flexShrink: 0 }} />
                     <p style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', margin: 0, lineHeight: 1.4 }}>
                       {loc.address}
                     </p>
@@ -261,9 +275,9 @@ export default function ResultView({
                     transition: 'all 0.2s ease',
                   }}
                 >
-                  <Navigation size={14} />
+                  <Navigation size={14} aria-hidden="true" />
                   {t('open_maps')}
-                  <ExternalLink size={12} />
+                  <ExternalLink size={12} aria-hidden="true" />
                 </a>
               </motion.div>
             );
@@ -294,7 +308,7 @@ export default function ResultView({
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <RotateCcw size={16} />
+          <RotateCcw size={16} aria-hidden="true" />
           {t('restart_protocol')}
         </button>
 
@@ -305,7 +319,7 @@ export default function ResultView({
           style={{
             padding: '14px 20px',
             borderRadius: 'var(--radius-full)',
-            background: copied ? '#10B981' : 'var(--color-card-bg)',
+            background: copied ? 'var(--color-accept)' : 'var(--color-card-bg)',
             border: '1.5px solid var(--color-card-border)',
             color: copied ? '#ffffff' : 'var(--color-ink)',
             fontSize: '0.875rem',
@@ -319,7 +333,7 @@ export default function ResultView({
             transition: 'all 0.2s ease',
           }}
         >
-          {copied ? <Check size={16} /> : <Share2 size={16} />}
+          {copied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
           {copied ? t('copied') : t('share_verdict')}
         </button>
       </div>

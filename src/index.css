@@ -3,16 +3,16 @@
 :root {
   --color-canvas: #FAF7F2;
   --color-card-bg: #FFFFFF;
-  --color-card-border: rgba(30, 27, 24, 0.08);
-  --color-glass: rgba(255, 255, 255, 0.88);
-  --color-glass-border: rgba(255, 255, 255, 0.65);
+  --color-card-border: rgba(30, 27, 24, 0.12);
+  --color-glass: rgba(255, 255, 255, 0.92);
+  --color-glass-border: rgba(30, 27, 24, 0.12);
   --color-ink: #1E1B18;
-  --color-ink-muted: #6B6661;
-  --color-ink-subtle: #9E9891;
-  --color-accent: #FF4D00;
-  --color-accent-glow: rgba(255, 77, 0, 0.15);
-  --color-reject: #EF4444;
-  --color-accept: #10B981;
+  --color-ink-muted: #59544F;
+  --color-ink-subtle: #635E58;
+  --color-accent: #C43700;
+  --color-accent-glow: rgba(196, 55, 0, 0.12);
+  --color-reject: #C81E1E;
+  --color-accept: #047857;
   --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --shadow-card: 0 8px 30px rgba(30, 27, 24, 0.06);
@@ -29,6 +29,11 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+}
+
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 body {
@@ -48,7 +53,7 @@ body {
   flex-direction: column;
   position: relative;
   padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   background-color: var(--color-canvas);
 }
 

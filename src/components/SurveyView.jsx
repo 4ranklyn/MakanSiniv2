@@ -2,43 +2,72 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Compass, Users, Sparkles, Navigation, DollarSign, ArrowRight } from 'lucide-react';
+import ToggleChipGroup from './ui/ToggleChipGroup';
+import DisclosureButton from './ui/DisclosureButton';
+import StatusAlert from './ui/StatusAlert';
 
-export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom }) {
+const DEFAULT_DRAFT = {
+  craving: '',
+  maxDistance: 5.0,
+  priceLevels: [1, 2],
+  roomCode: '',
+  showRoomModal: false,
+  joinError: null,
+};
+
+export default function SurveyView({
+  draft,
+  onDraftChange,
+  onSurveyComplete,
+  onCreateRoom,
+  onJoinRoom,
+}) {
   const { t } = useTranslation();
+  const [localDraft, setLocalDraft] = useState(DEFAULT_DRAFT);
 
-  const [craving, setCraving] = useState('');
-  const [maxDistance, setMaxDistance] = useState(5.0);
-  const [priceLevels, setPriceLevels] = useState([1, 2]);
-  const [roomCode, setRoomCode] = useState('');
-  const [showRoomModal, setShowRoomModal] = useState(false);
+  const activeDraft = draft ?? localDraft;
+  const updateDraft = (patchOrUpdater) => {
+    if (onDraftChange) {
+      onDraftChange(patchOrUpdater);
+    } else {
+      setLocalDraft((prev) =>
+        typeof patchOrUpdater === 'function'
+          ? patchOrUpdater(prev)
+          : { ...prev, ...patchOrUpdater }
+      );
+    }
+  };
+
+  const { craving, maxDistance, priceLevels, roomCode, showRoomModal, joinError } = activeDraft;
 
   const quickMoods = [
-    { label: t('mood_warm'), value: 'makanan berkuah hangat soto sup bakso' },
-    { label: t('mood_spicy'), value: 'makanan pedas ayam geprek sambal' },
-    { label: t('mood_coffee'), value: 'kopi susu cafe nongkrong santai' },
-    { label: t('mood_budget'), value: 'makanan murah hemat angkringan warung' },
-    { label: t('mood_sweet'), value: 'dessert manis roti martabak es' },
+    { key: 'warm', label: t('mood_warm'), value: 'makanan berkuah hangat soto sup bakso' },
+    { key: 'spicy', label: t('mood_spicy'), value: 'makanan pedas ayam geprek sambal' },
+    { key: 'coffee', label: t('mood_coffee'), value: 'kopi susu cafe nongkrong santai' },
+    { key: 'budget', label: t('mood_budget'), value: 'makanan murah hemat angkringan warung' },
+    { key: 'sweet', label: t('mood_sweet'), value: 'dessert manis roti martabak es' },
   ];
 
   const distanceOptions = [
-    { label: t('walk'), value: 1.5 },
-    { label: t('ride'), value: 5.0 },
-    { label: t('explore'), value: 15.0 },
+    { key: 'walk', label: t('walk'), value: 1.5 },
+    { key: 'ride', label: t('ride'), value: 5.0 },
+    { key: 'explore', label: t('explore'), value: 15.0 },
   ];
 
   const priceOptions = [
-    { label: t('budget_low'), value: 1 },
-    { label: t('budget_med'), value: 2 },
-    { label: t('budget_high'), value: 3 },
+    { key: 'low', label: t('budget_low'), value: 1 },
+    { key: 'med', label: t('budget_med'), value: 2 },
+    { key: 'high', label: t('budget_high'), value: 3 },
   ];
 
   const handleTogglePrice = (val) => {
-    setPriceLevels((prev) => {
-      if (prev.includes(val)) {
-        if (prev.length === 1) return prev; // keep at least one
-        return prev.filter((p) => p !== val);
+    updateDraft((prev) => {
+      const current = prev.priceLevels || [1, 2];
+      if (current.includes(val)) {
+        if (current.length === 1) return prev; // keep at least one
+        return { ...prev, priceLevels: current.filter((p) => p !== val) };
       }
-      return [...prev, val].sort();
+      return { ...prev, priceLevels: [...current, val].sort() };
     });
   };
 
@@ -61,12 +90,16 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
 
   const handleJoinVibeRoom = (e) => {
     e?.preventDefault();
-    if (!roomCode.trim()) return;
+    if (!roomCode.trim()) {
+      updateDraft({ joinError: t('join_room_error_empty') });
+      return;
+    }
+    updateDraft({ joinError: null });
     onJoinRoom(roomCode.trim().toUpperCase());
   };
 
   return (
-    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ padding: '16px 20px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* ── Headline & Prompt ── */}
       <div style={{ textAlign: 'center', margin: '8px 0 4px' }}>
         <h2
@@ -96,10 +129,13 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
         }}
       >
         <div style={{ position: 'relative' }}>
+          <label htmlFor="craving-input" className="sr-only">
+            {t('craving_title')}
+          </label>
           <textarea
             id="craving-input"
             value={craving}
-            onChange={(e) => setCraving(e.target.value)}
+            onChange={(e) => updateDraft({ craving: e.target.value })}
             placeholder={t('craving_placeholder')}
             rows={2}
             style={{
@@ -111,7 +147,6 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
               background: 'var(--color-canvas)',
               color: 'var(--color-ink)',
               resize: 'none',
-              outline: 'none',
               fontFamily: 'var(--font-body)',
               boxSizing: 'border-box',
             }}
@@ -121,6 +156,7 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
         {/* Quick Mood Chips */}
         <div style={{ marginTop: '12px' }}>
           <div
+            id="quick-moods-label"
             style={{
               fontSize: '0.75rem',
               fontWeight: 700,
@@ -132,29 +168,25 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
           >
             {t('quick_moods')}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {quickMoods.map((mood, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setCraving(mood.value)}
-                style={{
-                  background: craving === mood.value ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
-                  border: craving === mood.value ? '1px solid var(--color-accent)' : '1px solid var(--color-card-border)',
-                  color: craving === mood.value ? 'var(--color-accent)' : 'var(--color-ink)',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {mood.label}
-              </button>
-            ))}
-          </div>
+          <ToggleChipGroup
+            labelId="quick-moods-label"
+            options={quickMoods}
+            isSelected={(mood) => craving === mood.value}
+            onSelect={(mood) => updateDraft({ craving: craving === mood.value ? '' : mood.value })}
+            containerStyle={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+            getChipStyle={(selected) => ({
+              background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
+              border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
+              color: selected ? 'var(--color-accent)' : 'var(--color-ink)',
+              padding: '6px 12px',
+              borderRadius: 'var(--radius-full)',
+              fontSize: '0.8125rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              whiteSpace: 'nowrap',
+            })}
+          />
         </div>
       </div>
 
@@ -174,6 +206,7 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
         {/* Distance Selector */}
         <div>
           <div
+            id="distance-group-label"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -184,37 +217,34 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
               marginBottom: '8px',
             }}
           >
-            <Navigation size={14} color="var(--color-accent)" />
+            <Navigation size={14} color="var(--color-accent)" aria-hidden="true" />
             {t('distance_title')}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-            {distanceOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setMaxDistance(opt.value)}
-                style={{
-                  padding: '10px 8px',
-                  borderRadius: 'var(--radius-md)',
-                  border: maxDistance === opt.value ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
-                  background: maxDistance === opt.value ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
-                  color: maxDistance === opt.value ? 'var(--color-accent)' : 'var(--color-ink)',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textAlign: 'center',
-                  transition: 'all 0.2s ease',
-                }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <ToggleChipGroup
+            labelId="distance-group-label"
+            options={distanceOptions}
+            isSelected={(opt) => maxDistance === opt.value}
+            onSelect={(opt) => updateDraft({ maxDistance: opt.value })}
+            containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
+            getChipStyle={(selected) => ({
+              padding: '10px 8px',
+              borderRadius: 'var(--radius-md)',
+              border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
+              background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
+              color: selected ? 'var(--color-accent)' : 'var(--color-ink)',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              textAlign: 'center',
+              transition: 'all 0.2s ease',
+            })}
+          />
         </div>
 
         {/* Budget Selector */}
         <div>
           <div
+            id="budget-group-label"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -225,35 +255,28 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
               marginBottom: '8px',
             }}
           >
-            <DollarSign size={14} color="var(--color-accent)" />
+            <DollarSign size={14} color="var(--color-accent)" aria-hidden="true" />
             {t('budget_title')}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-            {priceOptions.map((opt) => {
-              const selected = priceLevels.includes(opt.value);
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => handleTogglePrice(opt.value)}
-                  style={{
-                    padding: '10px 8px',
-                    borderRadius: 'var(--radius-md)',
-                    border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
-                    background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
-                    color: selected ? 'var(--color-accent)' : 'var(--color-ink)',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    transition: 'all 0.2s ease',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
+          <ToggleChipGroup
+            labelId="budget-group-label"
+            options={priceOptions}
+            isSelected={(opt) => priceLevels.includes(opt.value)}
+            onSelect={(opt) => handleTogglePrice(opt.value)}
+            containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
+            getChipStyle={(selected) => ({
+              padding: '10px 8px',
+              borderRadius: 'var(--radius-md)',
+              border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
+              background: selected ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
+              color: selected ? 'var(--color-accent)' : 'var(--color-ink)',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              textAlign: 'center',
+              transition: 'all 0.2s ease',
             })}
-          </div>
+          />
         </div>
       </div>
 
@@ -277,11 +300,11 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
           justifyContent: 'center',
           alignItems: 'center',
           gap: '8px',
-          boxShadow: '0 8px 24px rgba(255, 77, 0, 0.35)',
+          boxShadow: '0 8px 24px rgba(196, 55, 0, 0.3)',
           letterSpacing: '-0.01em',
         }}
       >
-        <Compass size={20} />
+        <Compass size={20} aria-hidden="true" />
         {t('solo_mode_btn')}
       </motion.button>
 
@@ -298,7 +321,7 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Users size={18} color="var(--color-accent)" />
+          <Users size={18} color="var(--color-accent)" aria-hidden="true" />
           <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
             {t('vibe_room_title')}
           </h3>
@@ -328,44 +351,51 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
               gap: '6px',
             }}
           >
-            <Sparkles size={14} color="var(--color-accent)" />
+            <Sparkles size={14} color="var(--color-accent)" aria-hidden="true" />
             {t('create_room_btn')}
           </button>
 
-          <button
+          <DisclosureButton
             id="btn-toggle-join"
-            type="button"
-            onClick={() => setShowRoomModal(!showRoomModal)}
+            expanded={showRoomModal}
+            controlsId="join-room-panel"
+            onClick={() => updateDraft({ showRoomModal: !showRoomModal })}
             style={{
               padding: '12px 16px',
               borderRadius: 'var(--radius-full)',
               background: showRoomModal ? 'var(--color-accent-glow)' : 'var(--color-canvas)',
-              border: '1px solid var(--color-card-border)',
-              color: 'var(--color-ink)',
+              border: showRoomModal ? '1.5px solid var(--color-accent)' : '1px solid var(--color-card-border)',
+              color: showRoomModal ? 'var(--color-accent)' : 'var(--color-ink)',
               fontSize: '0.8125rem',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
             {t('join_room_btn')}
-          </button>
+          </DisclosureButton>
         </div>
 
         {/* Join Code Input Form */}
         {showRoomModal && (
           <motion.form
+            id="join-room-panel"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             onSubmit={handleJoinVibeRoom}
             style={{ display: 'flex', gap: '8px', marginTop: '4px' }}
           >
+            <label htmlFor="input-room-code" className="sr-only">
+              {t('room_code_placeholder')}
+            </label>
             <input
               id="input-room-code"
               type="text"
               maxLength={6}
               value={roomCode}
-              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+              onChange={(e) =>
+                updateDraft({ roomCode: e.target.value.toUpperCase(), joinError: null })
+              }
               placeholder={t('room_code_placeholder')}
               style={{
                 flex: 1,
@@ -378,7 +408,6 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
                 letterSpacing: '0.1em',
                 textTransform: 'uppercase',
                 color: 'var(--color-ink)',
-                outline: 'none',
               }}
             />
             <button
@@ -400,10 +429,23 @@ export default function SurveyView({ onSurveyComplete, onCreateRoom, onJoinRoom 
               }}
             >
               {t('join_room_btn')}
-              <ArrowRight size={14} />
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           </motion.form>
         )}
+
+        {/* Persistent alert container for join room errors */}
+        <StatusAlert
+          id="survey-join-error"
+          role="alert"
+          message={joinError}
+          style={{
+            fontSize: '0.8125rem',
+            color: 'var(--color-reject)',
+            fontWeight: 600,
+            marginTop: '2px',
+          }}
+        />
       </div>
     </div>
   );
