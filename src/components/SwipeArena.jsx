@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Heart, X, Star, MapPin, Navigation, DollarSign, Users, Award, ExternalLink } from 'lucide-react';
 import { API_BASE_URL as API_URL } from '../config/api';
 import { trackEvent } from '../utils/telemetry';
+import { authFetch } from '../utils/session';
 
 function SwipeCard({ location, onSwipe, onMapsClick, isTop }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -284,7 +285,7 @@ function varColorReject() {
 
 export default function SwipeArena({
   locations = [],
-  token,
+  token: _token,
   roomId,
   sessionId,
   sessionStartMs,
@@ -343,11 +344,10 @@ export default function SwipeArena({
 
     // Record to server history asynchronously
     try {
-      fetch(`${API_URL}/api/history/swipe`, {
+      authFetch(`${API_URL}/api/history/swipe`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           restaurant_id: currentLoc.id,
@@ -358,11 +358,10 @@ export default function SwipeArena({
 
       // If in Vibe Room, record room swipe
       if (roomId) {
-        const roomRes = await fetch(`${API_URL}/api/rooms/swipe`, {
+        const roomRes = await authFetch(`${API_URL}/api/rooms/swipe`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
             room_id: roomId,
